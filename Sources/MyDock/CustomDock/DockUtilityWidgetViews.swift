@@ -449,7 +449,7 @@ private func utilityDraftNotice(kind: String, retained: Bool, waitingToResume: B
     }
 }
 
-private func collectionEmpty(_ title: String, detail: String) -> some View {
+@MainActor private func collectionEmpty(_ title: String, detail: String) -> some View {
     VStack(alignment: .leading, spacing: 6) {
         Text(title).font(.system(size: 14, weight: .medium))
         Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
