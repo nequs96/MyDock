@@ -79,6 +79,21 @@ struct WidgetRowButtonStyle: ButtonStyle {
     }
 }
 
+/// Collapses secondary settings and footnotes so readings lead the popout.
+struct WidgetDisclosure<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 8) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
+        } label: {
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+        }
+    }
+}
+
 extension WidgetDataCoordinator {
     /// The refresh error the popout footer already shows for this widget, if any.
     func footerError(kind: String?, configuration: WidgetConfiguration) -> String? {

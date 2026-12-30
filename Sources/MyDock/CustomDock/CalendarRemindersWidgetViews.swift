@@ -205,7 +205,7 @@ private struct CalendarPopoutWidgetView: View {
             if configuration.calendarLayout == .date {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     HStack(spacing: 12) {
-                        Text(context.date.formatted(.dateTime.day())).font(.system(size: 54, weight: .medium, design: .rounded))
+                        Text(context.date.formatted(.dateTime.day())).font(.system(size: 44, weight: .medium, design: .rounded))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(context.date.formatted(.dateTime.weekday(.wide))).font(.title3.weight(.semibold))
                             Text(context.date.formatted(.dateTime.month(.wide).year())).foregroundStyle(.secondary)
@@ -216,16 +216,14 @@ private struct CalendarPopoutWidgetView: View {
             } else if isLoading {
                 ProgressView("Loading calendar…").frame(maxWidth: .infinity, minHeight: 90)
             } else if let errorMessage {
-                CalendarWidgetEmptyState(title: errorMessage, symbol: "calendar.badge.exclamationmark", detail: "You can change Calendar access in System Settings.")
-                    .frame(minHeight: 90)
+                WidgetEmptyState(symbol: "calendar.badge.exclamationmark", title: errorMessage, detail: "You can change Calendar access in System Settings.")
             } else if events.isEmpty {
-                CalendarWidgetEmptyState(title: "No upcoming events", symbol: "calendar", detail: "There are no events in the next seven days for these calendars.")
-                    .frame(minHeight: 100)
+                WidgetEmptyState(symbol: "calendar", title: "No upcoming events", detail: "There are no events in the next seven days for these calendars.")
             } else {
                 if configuration.calendarLayout == .dateAndNextEvent || configuration.calendarLayout == .agenda {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         HStack(spacing: 8) {
-                            Image(systemName: "calendar").foregroundStyle(.tint)
+                            Image(systemName: "calendar").foregroundStyle(.secondary).accessibilityHidden(true)
                             Text(context.date.formatted(date: .complete, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -244,7 +242,7 @@ private struct CalendarPopoutWidgetView: View {
                 }
             }
             if let errorMessage, !isLoading, configuration.calendarLayout == .date {
-                Text(errorMessage).font(.caption).foregroundStyle(.red)
+                WidgetNotice(message: errorMessage, tint: .red)
             }
         }
         .frame(width: 370).frame(minHeight: 190, alignment: .topLeading)
@@ -285,8 +283,7 @@ private struct CalendarPopoutWidgetView: View {
                 Button("Join") { NSWorkspace.shared.open(url) }.buttonStyle(DockButtonStyle())
             }
         }
-        .padding(8)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 9))
+        .widgetInset(padding: 10)
     }
 
     private var selectedCalendarLabel: String {
@@ -506,17 +503,16 @@ private struct RemindersPopoutWidgetView: View {
             if isLoading {
                 ProgressView("Loading reminders…").frame(maxWidth: .infinity, minHeight: 90)
             } else if let errorMessage {
-                CalendarWidgetEmptyState(title: errorMessage, symbol: "checklist", detail: "You can change access in System Settings.")
-                    .frame(minHeight: 90)
+                WidgetEmptyState(symbol: "checklist", title: errorMessage, detail: "You can change access in System Settings.")
             } else if configuration.remindersLayout == .count {
                 VStack(spacing: 4) {
-                    Text("\(reminders.count)").font(.system(size: 48, weight: .medium, design: .rounded))
-                    Text("incomplete reminders").font(.callout).foregroundStyle(.secondary)
+                    Text("\(reminders.count)").font(.system(size: 44, weight: .medium, design: .rounded))
+                    Text(reminders.count == 1 ? "incomplete reminder" : "incomplete reminders").font(.callout).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 105)
+                .accessibilityElement(children: .combine)
             } else if reminders.isEmpty {
-                CalendarWidgetEmptyState(title: "No incomplete reminders", symbol: "checkmark.circle", detail: "Add a reminder here or in the Reminders app.")
-                    .frame(minHeight: 100)
+                WidgetEmptyState(symbol: "checkmark.circle", title: "No incomplete reminders", detail: "Add a reminder here or in the Reminders app.")
             } else {
                 let shown = configuration.remindersLayout == .nextReminder ? Array(reminders.prefix(1)) : reminders
                 DockScrollView {
@@ -541,7 +537,7 @@ private struct RemindersPopoutWidgetView: View {
                     .font(.caption).buttonStyle(.plain).disabled(isChangingCompletion)
             }
             if let actionErrorMessage {
-                Text(actionErrorMessage).font(.caption).foregroundStyle(.red)
+                WidgetNotice(message: actionErrorMessage, tint: .red)
             }
         }
         .frame(width: 410).frame(minHeight: 220, alignment: .topLeading)
@@ -566,7 +562,7 @@ private struct RemindersPopoutWidgetView: View {
     @ViewBuilder private func reminderRow(_ reminder: ReminderSnapshot) -> some View {
         HStack(spacing: 8) {
             Button { complete(reminder) } label: { Image(systemName: "circle") }
-                .buttonStyle(.plain).help("Mark complete").disabled(isChangingCompletion)
+                .buttonStyle(WidgetRowButtonStyle()).help("Mark complete").disabled(isChangingCompletion)
                 .accessibilityLabel("Complete \(reminder.title)")
             VStack(alignment: .leading, spacing: 2) {
                 Text(reminder.title).lineLimit(2)
@@ -577,8 +573,7 @@ private struct RemindersPopoutWidgetView: View {
             Spacer()
             Text(reminder.calendarTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
-        .padding(7)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        .widgetInset(padding: 8)
     }
 
     private func updateList(_ listID: String) {
@@ -682,21 +677,5 @@ private struct RemindersPopoutWidgetView: View {
                 actionErrorMessage = error.localizedDescription
             }
         }
-    }
-}
-
-private struct CalendarWidgetEmptyState: View {
-    var title: String
-    var symbol: String
-    var detail: String
-
-    var body: some View {
-        VStack(spacing: 7) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(.secondary)
-            Text(title).font(.callout.weight(.medium)).multilineTextAlignment(.center)
-            Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, minHeight: 90)
-        .padding(.vertical, 8)
     }
 }

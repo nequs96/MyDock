@@ -3,7 +3,7 @@ import SwiftUI
 
 struct StockWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(StockCompactView(item: item))
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
@@ -13,65 +13,11 @@ struct StockWidgetProvider: DockWidgetProvider {
 
 struct WatchlistWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(WatchlistCompactView(item: item))
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
         AnyView(WatchlistPopoutView(store: store, item: item, profileID: profileID))
-    }
-}
-
-private struct StockCompactView: View {
-    var item: DockItem
-    private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Image(systemName: "chart.line.uptrend.xyaxis").font(.system(size: 17)).foregroundStyle(tint)
-            if let snapshot = configuration.stockSnapshot, let latest = snapshot.latest {
-                Text(latest.close.formatted(.currency(code: snapshot.currency)))
-                    .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Text(configuration.stockSymbol).font(.system(size: 7, weight: .medium)).lineLimit(1)
-            } else {
-                Text(configuration.stockSymbol.isEmpty ? "Set ticker" : configuration.stockSymbol)
-                    .font(.system(size: 8, weight: .medium)).lineLimit(1)
-            }
-        }
-        .frame(width: 54, height: 54)
-        .help(tooltip)
-    }
-
-    private var tint: Color { (configuration.stockSnapshot?.change ?? 0) >= 0 ? .green : .red }
-    private var tooltip: String {
-        guard let snapshot = configuration.stockSnapshot, let latest = snapshot.latest else { return "Configure a stock ticker" }
-        let change = snapshot.changePercent.map { String(format: "%+.2f%%", $0) } ?? ""
-        return "\(configuration.stockName.isEmpty ? configuration.stockSymbol : configuration.stockName) · \(latest.close.formatted(.currency(code: snapshot.currency))) \(change) · End of day, updated \(snapshot.fetchedAt.formatted(date: .omitted, time: .shortened))"
-    }
-}
-
-private struct WatchlistCompactView: View {
-    var item: DockItem
-    private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
-
-    var body: some View {
-        let selected = configuration.watchlistStocks.first { $0.symbol == configuration.watchlistSelectedSymbol }
-        VStack(spacing: 2) {
-            Image(systemName: "chart.xyaxis.line").font(.system(size: 17)).foregroundStyle(.tint)
-            if let selected, let latest = selected.snapshot?.latest {
-                Text(latest.close.formatted(.currency(code: selected.snapshot?.currency ?? "USD")))
-                    .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
-                Text(selected.symbol).font(.system(size: 7, weight: .medium)).lineLimit(1)
-            } else {
-                Text(configuration.watchlistStocks.isEmpty ? "Add tickers" : configuration.watchlistSelectedSymbol)
-                    .font(.system(size: 8, weight: .medium)).lineLimit(1)
-            }
-            if configuration.watchlistStocks.count > 1 {
-                Text("+\(configuration.watchlistStocks.count - 1)").font(.system(size: 7)).foregroundStyle(.secondary)
-            }
-        }
-        .frame(width: 54, height: 54)
-        .help("Watchlist · \(configuration.watchlistStocks.count) symbols")
     }
 }
 
@@ -99,12 +45,6 @@ private struct StockPopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Stock").font(.headline)
-                Spacer()
-                Button("Refresh") { Task { await refresh() } }
-                    .disabled(configuration.stockSymbol.isEmpty || isRefreshing)
-            }
-            HStack {
                 TextField("Search ticker or company", text: $searchText)
                     .textFieldStyle(DockTextFieldStyle())
                     .onSubmit { Task { await search() } }
@@ -113,7 +53,9 @@ private struct StockPopoutView: View {
                     else { Image(systemName: "magnifyingglass") }
                 }
                 .disabled(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSearching)
-                .help("Search market symbols")
+                .help("Search market symbols").accessibilityLabel("Search market symbols")
+                Button("Refresh") { Task { await refresh() } }
+                    .disabled(configuration.stockSymbol.isEmpty || isRefreshing)
             }
             if !searchResults.isEmpty { resultsList }
             if !configuration.stockSymbol.isEmpty {
@@ -137,15 +79,10 @@ private struct StockPopoutView: View {
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
             } else {
-                VStack(spacing: 7) {
-                    Label("Choose a ticker", systemImage: "chart.line.uptrend.xyaxis").font(.callout.weight(.medium))
-                    Text("Search by ticker or company name to add a stock.").font(.caption).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 110)
+                WidgetEmptyState(symbol: "chart.line.uptrend.xyaxis", title: "Choose a ticker", detail: "Search by ticker or company name to add a stock.", minHeight: 100)
             }
-            if let errorMessage {
-                Label(snapshot == nil ? errorMessage : "Showing saved data. \(errorMessage)", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            if let errorMessage, errorMessage != store.widgetData.footerError(kind: item.widgetKind, configuration: configuration) {
+                WidgetNotice(message: snapshot == nil ? errorMessage : "Showing saved data. \(errorMessage)")
             }
             Text("Market data by Alpha Vantage. Quotes are end of day on the standard plan; request limits depend on your plan.")
                 .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
@@ -196,7 +133,7 @@ private struct StockPopoutView: View {
                             }
                             Spacer()
                             Text(result.region).font(.caption2).foregroundStyle(.tertiary)
-                            Image(systemName: "plus.circle").foregroundStyle(.tint)
+                            Image(systemName: "plus.circle").foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle()).padding(.vertical, 7)
                     }
@@ -207,7 +144,7 @@ private struct StockPopoutView: View {
         }
         .frame(maxHeight: 130)
         .padding(.horizontal, 8)
-        .background(.quaternary.opacity(0.24), in: RoundedRectangle(cornerRadius: 8))
+        .widgetInset(padding: 0)
     }
 
     @ViewBuilder private var chartContent: some View {
@@ -215,7 +152,7 @@ private struct StockPopoutView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(latest.close.formatted(.currency(code: snapshot.currency)))
-                        .font(.system(size: 25, weight: .medium, design: .rounded).monospacedDigit())
+                        .font(WidgetStyle.hero.monospacedDigit())
                     if let change = snapshot.change, let percent = snapshot.changePercent {
                         Text("\(change >= 0 ? "+" : "")\(change.formatted(.number.precision(.fractionLength(2)))) (\(String(format: "%+.2f%%", percent)))")
                             .font(.caption.weight(.medium)).foregroundStyle(change >= 0 ? .green : .red)
@@ -356,12 +293,6 @@ private struct WatchlistPopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Watchlist").font(.headline)
-                Spacer()
-                Button("Refresh") { Task { await refreshSelected() } }
-                    .disabled(selected == nil || isRefreshing)
-            }
-            HStack {
                 TextField("Search ticker or company", text: $searchText).textFieldStyle(DockTextFieldStyle())
                     .onSubmit { Task { await search() } }
                 Button { Task { await search() } } label: {
@@ -369,22 +300,20 @@ private struct WatchlistPopoutView: View {
                     else { Image(systemName: "magnifyingglass") }
                 }
                 .disabled(searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSearching)
+                .help("Search market symbols").accessibilityLabel("Search market symbols")
+                Button("Refresh") { Task { await refreshSelected() } }
+                    .disabled(selected == nil || isRefreshing)
             }
             if !searchResults.isEmpty { searchResultsList }
             if configuration.watchlistStocks.isEmpty {
-                VStack(spacing: 7) {
-                    Label("Your watchlist is empty", systemImage: "chart.xyaxis.line").font(.callout.weight(.medium))
-                    Text("Search for a ticker to add it.").font(.caption).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 100)
+                WidgetEmptyState(symbol: "chart.xyaxis.line", title: "Your watchlist is empty", detail: "Search for a ticker to add it.")
             } else {
                 watchlistTabs
                 if let selected { selectedChart(selected) }
             }
             controls
-            if let errorMessage {
-                Label(selected?.snapshot == nil ? errorMessage : "Showing saved data. \(errorMessage)", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            if let errorMessage, errorMessage != store.widgetData.footerError(kind: item.widgetKind, configuration: configuration) {
+                WidgetNotice(message: selected?.snapshot == nil ? errorMessage : "Showing saved data. \(errorMessage)")
             }
             Text("End-of-day quotes by Alpha Vantage. Request limits depend on your plan.")
                 .font(.caption2).foregroundStyle(.tertiary)
@@ -424,7 +353,7 @@ private struct WatchlistPopoutView: View {
                             }
                             Spacer()
                             Image(systemName: configuration.watchlistStocks.contains(where: { $0.symbol == result.symbol }) ? "checkmark.circle.fill" : "plus.circle")
-                                .foregroundStyle(.tint)
+                                .foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle()).padding(.vertical, 7)
                     }
@@ -434,7 +363,7 @@ private struct WatchlistPopoutView: View {
             }
         }
         .frame(maxHeight: 120).padding(.horizontal, 8)
-        .background(.quaternary.opacity(0.24), in: RoundedRectangle(cornerRadius: 8))
+        .widgetInset(padding: 0)
     }
 
     private var watchlistTabs: some View {
@@ -458,10 +387,8 @@ private struct WatchlistPopoutView: View {
                         }
                         .frame(width: 112, alignment: .leading)
                         .padding(.horizontal, 9).padding(.vertical, 7)
-                        .background(configuration.watchlistSelectedSymbol == stock.symbol ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.035),
-                                    in: RoundedRectangle(cornerRadius: 9))
-                        .overlay(RoundedRectangle(cornerRadius: 9)
-                            .strokeBorder(configuration.watchlistSelectedSymbol == stock.symbol ? Color.accentColor.opacity(0.48) : Color.primary.opacity(0.08), lineWidth: 1))
+                        .background(configuration.watchlistSelectedSymbol == stock.symbol ? DockDesign.selection : WidgetDesign.inset,
+                                    in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -493,11 +420,11 @@ private struct WatchlistPopoutView: View {
                 Text(stock.symbol).font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Button { move(stock.symbol, by: -1) } label: { Image(systemName: "arrow.left") }
-                    .buttonStyle(.plain).disabled(configuration.watchlistStocks.first?.symbol == stock.symbol)
-                    .help("Move \(stock.symbol) earlier")
+                    .buttonStyle(WidgetRowButtonStyle()).disabled(configuration.watchlistStocks.first?.symbol == stock.symbol)
+                    .help("Move \(stock.symbol) earlier").accessibilityLabel("Move \(stock.symbol) earlier")
                 Button { move(stock.symbol, by: 1) } label: { Image(systemName: "arrow.right") }
-                    .buttonStyle(.plain).disabled(configuration.watchlistStocks.last?.symbol == stock.symbol)
-                    .help("Move \(stock.symbol) later")
+                    .buttonStyle(WidgetRowButtonStyle()).disabled(configuration.watchlistStocks.last?.symbol == stock.symbol)
+                    .help("Move \(stock.symbol) later").accessibilityLabel("Move \(stock.symbol) later")
                 Button("Open on Yahoo Finance", systemImage: "arrow.up.right.square") { openFinance(stock.symbol) }
                     .labelStyle(.iconOnly).help("Open \(stock.symbol) on Yahoo Finance")
             }

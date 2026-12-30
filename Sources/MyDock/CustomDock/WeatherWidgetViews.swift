@@ -52,6 +52,7 @@ private struct WeatherCompactWidgetView: View {
             return errorMessage ?? "Configure a city in Weather"
         }
         return "\(configuration.weatherLocation?.displayName ?? "Weather") · \(WeatherCode.description(forecast.weatherCode)) · Updated \(forecast.fetchedAt.formatted(date: .omitted, time: .shortened))"
+            + (errorMessage == nil ? "" : " · Refresh failed, saved forecast shown")
     }
 
     private func refreshIfConfigured() async {
@@ -110,17 +111,9 @@ private struct WeatherPopoutWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Weather").font(.headline)
-                Spacer()
-                if location != nil {
-                    Button("Refresh") { refresh(force: true) }.disabled(isLoading)
-                }
-            }
-
             if let location {
                 HStack(spacing: 6) {
-                    Image(systemName: "location.fill").foregroundStyle(.tint)
+                    Image(systemName: "location.fill").foregroundStyle(.secondary).accessibilityHidden(true)
                     Text(location.displayName).font(.callout.weight(.medium)).lineLimit(1)
                     Spacer()
                     Button("Change") {
@@ -130,14 +123,13 @@ private struct WeatherPopoutWidgetView: View {
                             $0.searchResults = []
                         }
                     }
+                    Button("Refresh") { refresh(force: true) }.disabled(isLoading)
                 }
             }
 
             if location == nil || setupDraft.isChangingLocation {
                 locationSearchSection
             }
-
-            settingsSection
 
             if isLoading {
                 ProgressView("Loading forecast…").frame(maxWidth: .infinity, minHeight: 90)
@@ -148,9 +140,10 @@ private struct WeatherPopoutWidgetView: View {
                     .font(.caption2).foregroundStyle(.tertiary)
             }
             if let errorMessage {
-                Label(forecast == nil ? errorMessage : "Showing saved forecast. \(errorMessage)", systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                WidgetNotice(message: forecast == nil ? errorMessage : "Showing saved forecast. \(errorMessage)")
             }
+
+            WidgetDisclosure(title: "Display options") { settingsSection }
 
             HStack {
                 Spacer()
@@ -234,10 +227,9 @@ private struct WeatherPopoutWidgetView: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Image(systemName: "plus.circle").foregroundStyle(.tint)
+                                Image(systemName: "plus.circle").foregroundStyle(.secondary)
                             }
-                            .padding(7)
-                            .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+                            .widgetInset(padding: 8)
                         }
                         .buttonStyle(.plain)
                     }
@@ -276,8 +268,6 @@ private struct WeatherPopoutWidgetView: View {
             }
             .disabled(configuration.weatherLayout != .hourlyForecast)
         }
-        .padding(9)
-        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 9))
     }
 
     @ViewBuilder private func forecastContent(_ forecast: WeatherForecast) -> some View {
@@ -295,28 +285,33 @@ private struct WeatherPopoutWidgetView: View {
         }
     }
 
+    private func temperatureText(_ value: Double) -> String {
+        guard WeatherDockTemperatureFormatter.text(value, unit: configuration.weatherUnit) != "—" else { return "—" }
+        return "\(Int(value.rounded()))\(configuration.weatherUnit.title)"
+    }
+
     private func currentSummary(_ forecast: WeatherForecast) -> some View {
         HStack(spacing: 14) {
             Image(systemName: WeatherCode.symbol(forecast.weatherCode, isDay: forecast.isDay))
-                .font(.system(size: 42)).symbolRenderingMode(.multicolor).frame(width: 54)
+                .font(.system(size: 34)).symbolRenderingMode(.multicolor).frame(width: 48)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(Int(forecast.temperature.rounded()))\(configuration.weatherUnit.title)")
-                    .font(.system(size: 34, weight: .medium, design: .rounded).monospacedDigit())
+                Text(temperatureText(forecast.temperature))
+                    .font(WidgetStyle.hero.monospacedDigit())
                 Text(WeatherCode.description(forecast.weatherCode)).font(.callout.weight(.medium))
-                Text("Feels like \(Int(forecast.apparentTemperature.rounded()))\(configuration.weatherUnit.title)")
+                Text("Feels like \(temperatureText(forecast.apparentTemperature))")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
-        .padding(11)
-        .background(weatherBackground(for: forecast.weatherCode), in: RoundedRectangle(cornerRadius: 12))
+        .padding(WidgetStyle.insetPadding)
+        .background(weatherBackground(for: forecast.weatherCode), in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
     }
 
     private func conditionDetails(_ forecast: WeatherForecast) -> some View {
         VStack(alignment: .leading, spacing: 7) {
         HStack(spacing: 0) {
             detailCell("Humidity", value: "\(forecast.relativeHumidity)%", symbol: "humidity")
-            detailCell("Wind", value: "\(Int(forecast.windSpeed.rounded())) km/h", symbol: "wind")
+            detailCell("Wind", value: forecast.windSpeed.isFinite && abs(forecast.windSpeed) < 10_000 ? "\(Int(forecast.windSpeed.rounded())) km/h" : "—", symbol: "wind")
             detailCell("Precipitation", value: "\(forecast.precipitation.formatted(.number.precision(.fractionLength(0...1)))) mm", symbol: "drop")
         }
         Text("The temperature setting changes °C / °F. Wind stays in km/h and precipitation in mm.")
@@ -326,12 +321,13 @@ private struct WeatherPopoutWidgetView: View {
 
     private func detailCell(_ title: String, value: String, symbol: String) -> some View {
         VStack(spacing: 4) {
-            Image(systemName: symbol).foregroundStyle(.tint)
+            Image(systemName: symbol).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(value).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             Text(title).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 7)
+        .accessibilityElement(children: .combine)
     }
 
     private func hourlyList(_ forecast: WeatherForecast) -> some View {
@@ -344,15 +340,16 @@ private struct WeatherPopoutWidgetView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                         Image(systemName: WeatherCode.symbol(hour.weatherCode, isDay: true))
                             .font(.system(size: 16)).symbolRenderingMode(.multicolor)
-                        Text("\(Int(hour.temperature.rounded()))\(configuration.weatherUnit.title)")
+                        Text(temperatureText(hour.temperature))
                             .font(.callout.weight(.semibold).monospacedDigit())
                         if let chance = hour.precipitationProbability {
-                            Label("\(chance)%", systemImage: "drop.fill").font(.caption2).foregroundStyle(.blue)
+                            Label("\(chance)%", systemImage: "drop.fill").font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     .padding(8)
                     .frame(minWidth: 58)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+                    .background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
+                    .accessibilityElement(children: .combine)
                 }
             }
             .padding(.vertical, 2)
@@ -364,7 +361,7 @@ private struct WeatherPopoutWidgetView: View {
         if accessibility.reduceTransparency { return AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) }
         if configuration.weatherBackground == .translucent { return AnyShapeStyle(.ultraThinMaterial) }
         let color: Color = code >= 95 ? .purple : code >= 51 ? .blue : code >= 3 ? .gray : .orange
-        return AnyShapeStyle(LinearGradient(colors: [color.opacity(0.22), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
+        return AnyShapeStyle(color.opacity(0.08))
     }
 
     private func search() {
