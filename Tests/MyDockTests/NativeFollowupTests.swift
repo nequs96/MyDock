@@ -127,7 +127,11 @@ struct NativeFollowupTests {
         monitor.sample()
         state = revealState()
         monitor.sample()
-        try await Task.sleep(for: .milliseconds(400))
+        // The dwell is 350 ms, but a loaded runner can resume it much later: wait for the outcome.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while decisions.last != .show && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         #expect(decisions == [.hide, .hide, .hide, .show])
         monitor.stop()
     }
