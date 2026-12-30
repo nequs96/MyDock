@@ -3,7 +3,7 @@ import SwiftUI
 /// Short privacy and limitations help shown on the General and Integrations pages.
 struct PrivacyHelpSection: View {
     var body: some View {
-        DockSettingSection(title: PrivacyHelpCopy.privacyTitle) {
+        SettingsCard(PrivacyHelpCopy.privacyTitle, symbol: "lock.shield", tint: MyDockSettingsPage.permissions.islandTint) {
             DisclosureGroup("What is stored and what is not") {
                 bullets(PrivacyHelpCopy.privacyPoints).padding(.top, 8)
             }

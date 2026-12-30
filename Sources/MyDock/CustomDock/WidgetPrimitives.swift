@@ -119,6 +119,8 @@ struct WidgetIcon: View {
     var size: CGFloat = 14
     var appearance: WidgetIconAppearance? = nil
     @Environment(\.widgetIconAppearance) private var inheritedAppearance
+    @Environment(\.dockWidgetAccent) private var accentOverride
+    private var accent: Color { accentOverride ?? WidgetPalette.accent(kind) }
     private var treatment: WidgetIconAppearance { appearance ?? inheritedAppearance }
     private var iconSymbol: String {
         let name = symbol ?? WidgetRegistry.all.first { $0.name == kind }?.symbol ?? "square.grid.2x2"
@@ -128,10 +130,10 @@ struct WidgetIcon: View {
         Image(systemName: iconSymbol)
             .font(.system(size: size * 0.68, weight: treatment == .outline ? .regular : .medium))
             .symbolRenderingMode(.monochrome)
-            .foregroundColor(treatment == .mono || treatment == .outline ? Color.primary.opacity(0.75) : WidgetPalette.accent(kind))
+            .foregroundColor(treatment == .mono || treatment == .outline ? Color.primary.opacity(0.75) : accent)
             .frame(width: size, height: size)
             // A tinted plate only reads at tile size; small header glyphs stay plain.
-            .background(treatment == .soft && size >= 16 ? WidgetPalette.accent(kind).opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: min(8, size * 0.25)))
+            .background(treatment == .soft && size >= 16 ? accent.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: min(8, size * 0.25)))
             .accessibilityHidden(true)
     }
 }
@@ -150,11 +152,14 @@ struct DockRing: View {
     var fraction: Double
     var color: Color
     var label: String
+    /// A warning color is never replaced by the Dock's accent.
+    var isAlert = false
+    @Environment(\.dockWidgetAccent) private var accentOverride
     var body: some View {
         ZStack {
             Circle().stroke(Color.primary.opacity(0.12), lineWidth: 4)
             Circle().trim(from: 0, to: min(1, max(0, fraction)))
-                .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .stroke(isAlert ? color : accentOverride ?? color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text(label).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 7)
@@ -361,7 +366,8 @@ struct BatteryDockFace: View {
             if let reading = readings.first {
                 DockRing(fraction: Double(reading.percentage) / 100,
                          color: reading.isCharging || reading.percentage > 20 ? .green : .orange,
-                         label: "\(reading.percentage)")
+                         label: "\(reading.percentage)",
+                         isAlert: !(reading.isCharging || reading.percentage > 20))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Battery")
                     .accessibilityValue("\(reading.percentage) percent" + (reading.isCharging ? ", charging" : ""))

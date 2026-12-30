@@ -77,7 +77,6 @@ struct DockSegment: Identifiable {
 }
 
 struct DockRenderModel {
-    static let islandGap: CGFloat = 8
     var entries: [DockRenderEntry]
     static var systemTrash: DockItem {
         var item = DockItem.widget("Trash")
@@ -144,6 +143,7 @@ struct DockRenderModel {
         let islands = settings.customDockStyle.islands
         let spacing = CGFloat(settings.customDockItemSpacing) * scale
         let inset = DockSurfaceMetrics.padding(settings: settings, scale: scale)
+        let islandGap = CGFloat(settings.customDockStyle.islandGap) * scale
         let tiles = DockVisualIdentity.items(entries.compactMap { entry in
             if case .item(let item, _) = entry { return item }
             return nil
@@ -152,7 +152,7 @@ struct DockRenderModel {
         var position: CGFloat = 1
         var segments: [DockSegment] = []
         for (number, segment) in segmentIndices(islands: islands).enumerated() {
-            if number > 0 { position += Self.islandGap * scale }
+            if number > 0 { position += islandGap }
             if segment.surfaced { position += inset }
             var positioned: [PositionedDockRenderEntry] = []
             for (offset, index) in segment.indices.enumerated() {

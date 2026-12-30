@@ -55,13 +55,12 @@ struct ConnectionsCenterView: View {
     }
 
     var body: some View {
-        DockSettingSection(title: "Connections") {
-            Text("Manage business accounts here, then assign them to widgets. Credentials stay in this Mac’s Keychain and are excluded from profiles and backups.")
-                .font(.caption).foregroundStyle(.secondary)
+        SettingsCard("Connections", symbol: "link", tint: MyDockSettingsPage.integrations.islandTint,
+                     subtitle: "Manage business accounts here, then assign them to widgets. Credentials stay in this Mac’s Keychain and are excluded from profiles and backups.") {
             ForEach(rows) { row in
                 HStack(spacing: 12) {
-                    Image(systemName: row.kind == "Shopify" ? "bag" : "creditcard")
-                        .font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 24)
+                    SettingsDisc(symbol: row.kind == "Shopify" ? "bag" : "creditcard",
+                                 color: MyDockSettingsPage.integrations.islandTint, size: 30)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(row.name.isEmpty ? row.kind : row.name).font(.system(size: 13, weight: .medium))
                         Text(row.kind + " · Credentials saved").font(DockDesign.caption).foregroundStyle(.secondary)
@@ -84,7 +83,7 @@ struct ConnectionsCenterView: View {
                         Divider()
                         Button("Disconnect…", role: .destructive) { pendingDisconnect = row }
                     }.fixedSize().disabled(busy)
-                }.frame(minHeight: 44)
+                }.settingsTile()
             }
             if rows.isEmpty {
                 Label("No business accounts connected", systemImage: "link")
@@ -93,9 +92,13 @@ struct ConnectionsCenterView: View {
             Divider()
             DisclosureGroup(replacingID == nil ? "Connect a service" : "Replace connection credentials", isExpanded: $connectionFormExpanded) {
             VStack(alignment: .leading, spacing: 12) {
-            Picker("Service", selection: $provider) {
-                ForEach(["Stripe", "Paddle", "Shopify"], id: \.self) { Text($0).tag($0) }
-            }.pickerStyle(.segmented).disabled(replacingID != nil || busy)
+            SettingsChoiceGrid(label: "Service", options: ["Stripe", "Paddle", "Shopify"], selection: provider,
+                               title: { $0 }, select: { provider = $0 },
+                               picture: { service in
+                Image(systemName: service == "Shopify" ? "bag.fill" : service == "Stripe" ? "creditcard.fill" : "banknote.fill")
+                    .font(.system(size: 18)).foregroundStyle(MyDockSettingsPage.integrations.islandTint).frame(height: 28)
+            })
+            .disabled(replacingID != nil || busy)
             TextField("Display name", text: $name).textFieldStyle(DockTextFieldStyle()).disabled(busy)
             if provider == "Shopify" {
                 TextField("Store domain (name.myshopify.com)", text: $domain).textFieldStyle(DockTextFieldStyle()).disabled(busy)

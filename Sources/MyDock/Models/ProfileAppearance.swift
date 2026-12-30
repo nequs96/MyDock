@@ -10,6 +10,8 @@ enum DockAppearanceBounds {
     static let padding: ClosedRange<Double> = 6...24
     static let magnificationAmount: ClosedRange<Double> = 0.1...0.8
     static let animationSpeed: ClosedRange<Double> = 0.5...2
+    static let islandGap: ClosedRange<Double> = 2...32
+    static let iconInset: ClosedRange<Double> = 0...10
 }
 
 /// How a running application is marked underneath (or beside) its tile.
@@ -17,6 +19,33 @@ enum DockIndicatorStyle: String, Codable, CaseIterable, Identifiable {
     case off, dot, bar
     var id: String { rawValue }
     var title: String { switch self { case .off: "None"; case .dot: "Dot"; case .bar: "Bar" } }
+}
+
+/// The face of the Clock widget in the Dock.
+enum DockClockStyle: String, Codable, CaseIterable, Identifiable {
+    case standard, stacked, analog, mono
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .standard: "Classic"; case .stacked: "Stacked"; case .analog: "Analog"; case .mono: "Digital" }
+    }
+}
+
+/// How a tile answers the pointer.
+enum DockHoverEffect: String, Codable, CaseIterable, Identifiable {
+    case highlight, lift, glow, off
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .highlight: "Highlight"; case .lift: "Lift"; case .glow: "Glow"; case .off: "None" }
+    }
+}
+
+/// An optional soft plate drawn behind app, file and link icons.
+enum DockIconPlate: String, Codable, CaseIterable, Identifiable {
+    case plain, tile, circle
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .plain: "Plain"; case .tile: "Rounded tile"; case .circle: "Circle" }
+    }
 }
 
 /// Finer surface and item styling. The defaults describe the standard Dock look; values
@@ -34,6 +63,17 @@ struct DockStyleOptions: Codable, Hashable {
     var magnificationAmount: Double = 0.38
     /// Splits the Dock into separate capsules instead of one continuous bar.
     var islands = true
+    /// Room between neighbouring islands, in unscaled points.
+    var islandGap: Double = 8
+    var clockStyle: DockClockStyle = .standard
+    var hoverEffect: DockHoverEffect = .highlight
+    var iconPlate: DockIconPlate = .plain
+    /// Points trimmed from every side of app, file and link icons.
+    var iconInset: Double = 0
+    /// `#RRGGBB` running indicator color. Nil follows the text color.
+    var indicatorHex: String?
+    /// `#RRGGBB` widget gauge and symbol color. Nil keeps each widget's own color.
+    var accentHex: String?
 
     init() {}
 
@@ -44,8 +84,13 @@ struct DockStyleOptions: Codable, Hashable {
             guard let value = try values.decodeIfPresent(Double.self, forKey: key), value.isFinite else { return fallback }
             return min(max(value, range.lowerBound), range.upperBound)
         }
-        let hex = try values.decodeIfPresent(String.self, forKey: .tintHex)
-        tintHex = hex.flatMap { HexColor.components($0) == nil ? nil : $0 }
+        func color(_ key: CodingKeys) throws -> String? {
+            let hex = try values.decodeIfPresent(String.self, forKey: key)
+            return hex.flatMap { HexColor.components($0) == nil ? nil : $0 }
+        }
+        tintHex = try color(.tintHex)
+        indicatorHex = try color(.indicatorHex)
+        accentHex = try color(.accentHex)
         backgroundOpacity = try number(.backgroundOpacity, defaults.backgroundOpacity, DockAppearanceBounds.backgroundOpacity)
         borderWidth = try number(.borderWidth, defaults.borderWidth, DockAppearanceBounds.borderWidth)
         borderOpacity = try number(.borderOpacity, defaults.borderOpacity, DockAppearanceBounds.borderOpacity)
@@ -55,16 +100,22 @@ struct DockStyleOptions: Codable, Hashable {
         showItemLabels = try values.decodeIfPresent(Bool.self, forKey: .showItemLabels) ?? false
         magnificationAmount = try number(.magnificationAmount, defaults.magnificationAmount, DockAppearanceBounds.magnificationAmount)
         islands = try values.decodeIfPresent(Bool.self, forKey: .islands) ?? defaults.islands
+        islandGap = try number(.islandGap, defaults.islandGap, DockAppearanceBounds.islandGap)
+        clockStyle = (try? values.decodeIfPresent(DockClockStyle.self, forKey: .clockStyle)) ?? defaults.clockStyle
+        hoverEffect = (try? values.decodeIfPresent(DockHoverEffect.self, forKey: .hoverEffect)) ?? defaults.hoverEffect
+        iconPlate = (try? values.decodeIfPresent(DockIconPlate.self, forKey: .iconPlate)) ?? defaults.iconPlate
+        iconInset = try number(.iconInset, defaults.iconInset, DockAppearanceBounds.iconInset)
     }
 
     var isValid: Bool {
         let checks: [(Double, ClosedRange<Double>)] = [
             (backgroundOpacity, DockAppearanceBounds.backgroundOpacity), (borderWidth, DockAppearanceBounds.borderWidth),
             (borderOpacity, DockAppearanceBounds.borderOpacity), (padding, DockAppearanceBounds.padding),
-            (magnificationAmount, DockAppearanceBounds.magnificationAmount)
+            (magnificationAmount, DockAppearanceBounds.magnificationAmount),
+            (islandGap, DockAppearanceBounds.islandGap), (iconInset, DockAppearanceBounds.iconInset)
         ]
         return checks.allSatisfy { $0.0.isFinite && $0.1.contains($0.0) }
-            && (tintHex.map { HexColor.components($0) != nil } ?? true)
+            && [tintHex, indicatorHex, accentHex].allSatisfy { hex in hex.map { HexColor.components($0) != nil } ?? true }
     }
 }
 
