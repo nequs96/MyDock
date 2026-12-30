@@ -25,6 +25,8 @@ struct DockStyleOptionsTests {
         #expect(DockSurfaceMetrics.crossLength(settings: settings, scale: 1) == 92)
         settings.customDockStyle.magnificationAmount = 0.8
         #expect(DockSurfaceMetrics.magnificationHeadroom(settings: settings) == 44)
+        // The gap beside a centered tile holds the growth, less the 2 pt an icon's own margin absorbs.
+        #expect((DockSurfaceMetrics.crossLength(settings: settings, scale: 1) - 54) / 2 >= 54 * 0.8 - 2)
         let scale = DockContinuousMagnification.scale(center: 0, pointer: 0, radius: 100, isWidget: false,
                                                       enabled: true, reduceMotion: false, amount: 0.8)
         #expect(abs(scale - 1.8) < 0.001)
