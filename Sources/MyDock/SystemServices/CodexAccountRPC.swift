@@ -16,6 +16,8 @@ enum CodexAccountRPC {
         var environment = environment ?? ProcessInfo.processInfo.environment
         environment["RUST_LOG"] = "off"
         process.environment = environment
+        // A server that exits early must surface as a thrown write error, not a SIGPIPE that ends MyDock.
+        guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else { throw AIUsageError.codexResponseInvalid }
         try process.run()
         defer {
             try? input.fileHandleForWriting.close()
