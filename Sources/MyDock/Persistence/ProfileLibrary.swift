@@ -13,6 +13,8 @@ final class ProfileLibrary: ObservableObject {
     @Published private(set) var entries: [ProfileLibraryEntry] = []
     @Published private(set) var errorMessage: String?
     @Published var includeNotes = false
+    /// Set only when the existing file could not be read; a failed save stays retryable.
+    private var loadFailed = false
     private let fileURL: URL
     private let maximumEntries: Int
     private let retentionDays: Int?
@@ -31,22 +33,28 @@ final class ProfileLibrary: ObservableObject {
                 trim()
                 if entries.count != decoded.count { persist() }
             }
-        } catch { errorMessage = "Could not read this library. The original file was kept. \(error.localizedDescription)" }
+        } catch {
+            loadFailed = true
+            errorMessage = "Could not read this library. The original file was kept. \(error.localizedDescription)"
+        }
     }
 
     func record(_ profile: DockProfile, reason: String) {
-        guard errorMessage == nil else { return }
+        guard !loadFailed else { return }
         let sanitized = ProfileSanitizer.sanitize(profile, includeNotes: includeNotes)
-        if entries.first?.profile == sanitized { return }
+        if entries.first?.profile == sanitized {
+            if errorMessage != nil { persist() }
+            return
+        }
         entries.insert(ProfileLibraryEntry(reason: reason, profile: sanitized), at: 0)
         trim(); persist()
     }
 
     func remove(_ id: UUID) { entries.removeAll { $0.id == id }; persist() }
-    func clear() { entries = []; persist() }
+    func clear() { entries = []; loadFailed = false; persist() }
 
     func importPreset(_ data: Data) throws {
-        guard errorMessage == nil else { throw EditSessionSaveError.failed(errorMessage ?? "The preset library needs recovery.") }
+        guard !loadFailed else { throw EditSessionSaveError.failed(errorMessage ?? "The preset library needs recovery.") }
         guard data.count <= Self.maximumBytes else { throw ProfileValidationError.invalid("preset is too large") }
         let profile = try JSONDecoder().decode(DockProfile.self, from: data)
         _ = try BackupManager.makeArchive(from: [profile])
