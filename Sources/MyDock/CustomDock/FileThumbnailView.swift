@@ -86,7 +86,8 @@ enum CalendarAppIconPolicy {
 
     static func requiresDateRefresh(_ item: DockItem) -> Bool {
         guard item.type == .application else { return false }
-        if item.bundleIdentifier == bundleIdentifier { return true }
+        // A known identifier answers without opening the bundle on every render.
+        if let identifier = item.bundleIdentifier { return identifier == bundleIdentifier }
         return item.url.flatMap(Bundle.init(url:))?.bundleIdentifier == bundleIdentifier
     }
 }

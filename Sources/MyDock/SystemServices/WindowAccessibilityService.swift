@@ -386,7 +386,7 @@ final class WindowAccessibilityMonitor: ObservableObject {
             sampleTask = nil
             refreshTask?.cancel()
             refreshTask = nil
-            windows = []
+            if !windows.isEmpty { windows = [] }
             return
         }
         if !wasEnabled {
@@ -422,19 +422,22 @@ final class WindowAccessibilityMonitor: ObservableObject {
         let currentIDs = Set(windows.map(\.id))
         let cacheKeys = WindowPreviewCacheIdentity.uniqueKeys(for: windows)
         let now = Date.now
-        previews = previews.filter { id, _ in
+        let retained = previews.filter { id, _ in
             guard currentIDs.contains(id), cacheKeys[id] != nil, cacheKeys[id] == previewImageKeys[id],
                   let storedAt = previewStoredAt[id] else { return false }
             let age = now.timeIntervalSince(storedAt)
             return age >= 0 && age <= WindowPreviewDiskCache.maximumAge
         }
+        // Filtering only removes, so an equal count means nothing changed. Republishing
+        // would re-render the whole Dock on every sample.
+        if retained.count != previews.count { previews = retained }
         previewStoredAt = previewStoredAt.filter { id, _ in previews[id] != nil }
         previewImageKeys = previewImageKeys.filter { previews[$0.key] != nil }
         previewAttemptedAt = previewAttemptedAt.filter { currentIDs.contains($0.key) && cacheKeys[$0.key] == previewAttemptKeys[$0.key] }
         previewAttemptKeys = previewAttemptKeys.filter { previewAttemptedAt[$0.key] != nil }
         guard canCapture() else {
             stopPreviewCapture()
-            previews = [:]
+            if !previews.isEmpty { previews = [:] }
             previewStoredAt = [:]
             previewImageKeys = [:]
             previewAttemptedAt = [:]
@@ -471,19 +474,21 @@ final class WindowAccessibilityMonitor: ObservableObject {
             let validIDs = Set(self.windows.map(\.id))
             let currentCacheKeys = WindowPreviewCacheIdentity.uniqueKeys(for: self.windows)
             var updated = self.previews
+            var didUpdate = false
             for id in batch.attemptedIDs where validIDs.contains(id) && cacheKeys[id] != nil && cacheKeys[id] == currentCacheKeys[id] {
                 self.previewAttemptedAt[id] = .now
                 self.previewAttemptKeys[id] = cacheKeys[id]
             }
             for (id, image) in batch.images where validIDs.contains(id) && cacheKeys[id] != nil && cacheKeys[id] == currentCacheKeys[id] {
                 updated[id] = image
+                didUpdate = true
                 self.previewStoredAt[id] = .now
                 self.previewImageKeys[id] = cacheKeys[id]
                 if self.retainsPreviews, let key = currentCacheKeys[id] {
                     self.previewCache.store(image, for: key)
                 }
             }
-            self.previews = updated
+            if didUpdate { self.previews = updated }
         }
     }
 

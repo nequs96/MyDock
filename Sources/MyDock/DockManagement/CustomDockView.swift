@@ -50,8 +50,13 @@ struct CustomDockView: View {
     @ObservedObject var store: ProfileStore
     @ObservedObject private var runtimeCache: WidgetRuntimeCache
     private var sourceProfile: DockProfile
+    /// The saved profile, without the per-item runtime projection that `profile` adds.
+    private var authoredProfile: DockProfile {
+        isPreview ? sourceProfile : store.state.profiles.first(where: { $0.id == sourceProfile.id }) ?? sourceProfile
+    }
+    private var profileID: UUID { sourceProfile.id }
     var profile: DockProfile {
-        isPreview ? sourceProfile : store.presentationProfile(store.state.profiles.first(where: { $0.id == sourceProfile.id }) ?? sourceProfile)
+        isPreview ? sourceProfile : store.presentationProfile(authoredProfile)
     }
     var isPreview = false
     var usesLivePreviewData = false
@@ -61,11 +66,12 @@ struct CustomDockView: View {
         self.store = store
         runtimeCache = store.runtimeCache
         sourceProfile = profile
+        _runningMediaSources = State(initialValue: NowPlayingMonitor.shared.runningSources)
         self.isPreview = isPreview
         self.usesLivePreviewData = usesLivePreviewData
         self.openSettings = openSettings
     }
-    private var settings: AppSettings { store.effectiveSettings(for: profile) }
+    private var settings: AppSettings { store.effectiveSettings(for: authoredProfile) }
     var openSettings: (MyDockSettingsPage) -> Void = { _ in }
     @Namespace private var profileTransformation
     @State private var popouts = DockPopoutSelection()
@@ -82,7 +88,9 @@ struct CustomDockView: View {
     @State private var linkIconMessage: String?
     @ObservedObject private var accessibility = AccessibilityDisplayState.shared
     @ObservedObject private var windowMonitor = WindowAccessibilityMonitor.shared
-    @ObservedObject private var nowPlayingMonitor = NowPlayingMonitor.shared
+    /// Only the set of running players changes the layout; observing the whole monitor
+    /// would re-render the Dock on every track poll.
+    @State private var runningMediaSources: Set<NowPlayingSource>
     @ObservedObject private var dockBadgeMonitor = DockBadgeMonitor.shared
 
     private var popoutMaxHeight: CGFloat {
@@ -128,7 +136,7 @@ struct CustomDockView: View {
                     Menu(category.rawValue) {
                         ForEach(WidgetRegistry.all.filter { $0.category == category }) { definition in
                             Button(definition.name, systemImage: definition.symbol) {
-                                store.add(.widget(definition.name), to: profile.id)
+                                store.add(.widget(definition.name), to: profileID)
                             }
                         }
                     }
@@ -136,7 +144,7 @@ struct CustomDockView: View {
             }
             Divider()
             ForEach(SpacerKind.allCases) { kind in
-                Button("Add \(kind.title)") { store.add(.spacer(kind), to: profile.id) }
+                Button("Add \(kind.title)") { store.add(.spacer(kind), to: profileID) }
             }
         }
     }
@@ -150,7 +158,7 @@ struct CustomDockView: View {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.applicationBundle]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        store.add(.application(at: url), to: profile.id)
+        store.add(.application(at: url), to: profileID)
     }
 
     private func chooseFolder() {
@@ -161,7 +169,7 @@ struct CustomDockView: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        store.add(.file(at: url, isFolder: true), to: profile.id)
+        store.add(.file(at: url, isFolder: true), to: profileID)
     }
 
     private func chooseFile() {
@@ -172,7 +180,7 @@ struct CustomDockView: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        store.add(.file(at: url), to: profile.id)
+        store.add(.file(at: url), to: profileID)
     }
 
     private func addWebLink() {
@@ -192,7 +200,7 @@ struct CustomDockView: View {
             error.runModal()
             return
         }
-        store.add(.link(url, title: ""), to: profile.id)
+        store.add(.link(url, title: ""), to: profileID)
     }
 
     private func renameLink(_ item: DockItem) {
@@ -208,7 +216,7 @@ struct CustomDockView: View {
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let title = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallback = item.url?.host ?? item.url?.absoluteString ?? item.title
-        store.updateItem(item.id, in: profile.id) { $0.title = title.isEmpty ? fallback : String(title.prefix(120)) }
+        store.updateItem(item.id, in: profileID) { $0.title = title.isEmpty ? fallback : String(title.prefix(120)) }
     }
 
     private func changeLinkAddress(_ item: DockItem) {
@@ -230,7 +238,7 @@ struct CustomDockView: View {
         }
         let previousHost = item.url?.host?.lowercased()
         let previousDefaultTitle = item.url?.host
-        store.updateItem(item.id, in: profile.id) { current in
+        store.updateItem(item.id, in: profileID) { current in
             current.url = url
             if current.title == previousDefaultTitle, let newHost = url.host { current.title = newHost }
             if previousHost != url.host?.lowercased() { current.linkFaviconData = nil }
@@ -241,7 +249,7 @@ struct CustomDockView: View {
         guard let destination = item.url else { return }
         Task { @MainActor in
             let data = await SiteFaviconFetcher.fetchIconData(for: destination)
-            guard let currentItem = store.state.profiles.first(where: { $0.id == profile.id })?.items.first(where: { $0.id == item.id }),
+            guard let currentItem = store.state.profiles.first(where: { $0.id == profileID })?.items.first(where: { $0.id == item.id }),
                   currentItem.url == destination else {
                 linkIconMessage = "The link changed while MyDock was fetching its icon. Try again."
                 return
@@ -250,7 +258,7 @@ struct CustomDockView: View {
                 linkIconMessage = "No safe HTTPS site icon was available for this link."
                 return
             }
-            store.updateItem(item.id, in: profile.id) { current in
+            store.updateItem(item.id, in: profileID) { current in
                 current.linkIcon = nil
                 current.linkFaviconData = data
             }
@@ -290,7 +298,9 @@ struct CustomDockView: View {
         let horizontal = settings.customDockPosition == .bottom
         let size = CGFloat(min(max(settings.customDockSize, 0.65), 1.5))
         GeometryReader { geometry in
-            let contentLength = estimatedContentLength(size: size)
+            // Built once per pass: it resolves every pinned application.
+            let model = renderModel
+            let contentLength = model.contentLength(settings: settings, scale: size)
             let surfacePadding = DockSurfaceMetrics.padding(settings: settings, scale: size)
             let hoverInset = max(32, DockSurfaceMetrics.magnificationHeadroom(settings: settings) + 10) * size
             let viewportLength = max(0, (horizontal ? geometry.size.width : geometry.size.height) - 2 * surfacePadding)
@@ -302,7 +312,7 @@ struct CustomDockView: View {
                         HStack(spacing: needsJumpControls ? 4 * size : 0) {
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: true, toEnd: false, size: size) }
                             DockScrollView(.horizontal) {
-                                LazyHStack(spacing: CGFloat(settings.customDockItemSpacing) * size) { itemViews(horizontal: true, size: size) }
+                                LazyHStack(spacing: CGFloat(settings.customDockItemSpacing) * size) { itemViews(model: model, horizontal: true, size: size) }
                                     .coordinateSpace(name: "dockItems")
                                     .onContinuousHover(coordinateSpace: .named("dockItems")) { phase in updateHover(phase, horizontal: true) }
                                     .padding(.horizontal, 1)
@@ -317,7 +327,7 @@ struct CustomDockView: View {
                         VStack(spacing: needsJumpControls ? 4 * size : 0) {
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: false, toEnd: false, size: size) }
                             DockScrollView(.vertical) {
-                                LazyVStack(spacing: CGFloat(settings.customDockItemSpacing) * size) { itemViews(horizontal: false, size: size) }
+                                LazyVStack(spacing: CGFloat(settings.customDockItemSpacing) * size) { itemViews(model: model, horizontal: false, size: size) }
                                     .coordinateSpace(name: "dockItems")
                                     .onContinuousHover(coordinateSpace: .named("dockItems")) { phase in updateHover(phase, horizontal: false) }
                                     .padding(.vertical, 1)
@@ -338,7 +348,7 @@ struct CustomDockView: View {
             DockMaterialSurface(settings: settings, color: profileColor)
                 .shadow(color: .black.opacity(isPreview && settings.customDockStyle.shadow ? 0.22 : 0), radius: 8, y: 4)
         }
-        .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.transform, value: profile.id)
+        .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.transform, value: profileID)
         .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.reorder, value: profile.items.map(\.id))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.colorScheme, settings.customDockTheme == .dark ? .dark : settings.customDockTheme == .light ? .light : settings.customDockMaterial == .dark ? .dark : systemAppearance.scheme)
@@ -366,9 +376,12 @@ struct CustomDockView: View {
         }
         .onChange(of: profile.items) { _ in reconcilePopouts() }
         .onChange(of: settings.showTrash) { _ in reconcilePopouts() }
-        .onChange(of: nowPlayingMonitor.runningSources) { _ in reconcilePopouts() }
+        .onReceive(NowPlayingMonitor.shared.$runningSources) { sources in
+            if runningMediaSources != sources { runningMediaSources = sources }
+        }
+        .onChange(of: runningMediaSources) { _ in reconcilePopouts() }
         .onExitCommand { popouts.dismiss() }
-        .onDisappear { if resizeStartSize != nil { store.finishDockResize(for: profile.id); DockInteractionState.isResizing = false } }
+        .onDisappear { if resizeStartSize != nil { store.finishDockResize(for: profileID); DockInteractionState.isResizing = false } }
         .alert("Site Icon", isPresented: Binding(
             get: { linkIconMessage != nil },
             set: { if !$0 { linkIconMessage = nil } }
@@ -389,8 +402,9 @@ struct CustomDockView: View {
         // A sample preview has no running apps, so mark its first one to show the style.
         if isPreview && !usesLivePreviewData { return profile.items.first(where: { $0.type == .application })?.id == item.id }
         // A pinned app that was moved or updated in place is found at its resolved location.
-        return [item.url, AppLauncher.resolvedURL(for: item)].compactMap { $0 }
-            .contains { runningApplicationURLs.contains(InstalledApplicationIdentity.normalizedURL($0)) }
+        if let saved = item.url, runningApplicationURLs.contains(InstalledApplicationIdentity.normalizedURL(saved)) { return true }
+        return AppLauncher.resolvedURL(for: item)
+            .map { runningApplicationURLs.contains(InstalledApplicationIdentity.normalizedURL($0)) } ?? false
     }
 
     private func resizeGrip(horizontal: Bool) -> some View {
@@ -417,18 +431,18 @@ struct CustomDockView: View {
                     let boundedSize = DockResizePolicy.size(start: start, translation: translation,
                                                            position: settings.customDockPosition)
                     guard abs(Double(boundedSize) - settings.customDockSize) >= 0.001 else { return }
-                    store.previewDockSize(Double(boundedSize), for: profile.id)
+                    store.previewDockSize(Double(boundedSize), for: profileID)
                     resizeDidChange = true
                 }
                 .onEnded { _ in
                     resizeStartSize = nil
                     resizeStartPointer = nil
-                    if resizeDidChange { store.finishDockResize(for: profile.id) }
+                    if resizeDidChange { store.finishDockResize(for: profileID) }
                     PerformanceSignposts.event("DockResizeEnd")
                     DockInteractionState.isResizing = false
                     resizeDidChange = false
                 })
-            .onTapGesture(count: 2) { store.setDockSize(1, for: profile.id); store.flush() }
+            .onTapGesture(count: 2) { store.setDockSize(1, for: profileID); store.flush() }
             // Enlarged pointer area only: layout length stays the visible grip's.
             .padding(.horizontal, -outset.width)
             .padding(.vertical, -outset.height)
@@ -439,14 +453,10 @@ struct CustomDockView: View {
             .accessibilityAdjustableAction { direction in
                 let delta: Double
                 switch direction { case .increment: delta = 0.05; case .decrement: delta = -0.05; @unknown default: return }
-                store.setDockSize(min(max(settings.customDockSize + delta, 0.65), 1.5), for: profile.id)
+                store.setDockSize(min(max(settings.customDockSize + delta, 0.65), 1.5), for: profileID)
                 store.flush()
             }
-            .accessibilityAction(named: "Reset size") { store.setDockSize(1, for: profile.id); store.flush() }
-    }
-
-    private func estimatedContentLength(size: CGFloat) -> CGFloat {
-        renderModel.contentLength(settings: settings, scale: size)
+            .accessibilityAction(named: "Reset size") { store.setDockSize(1, for: profileID); store.flush() }
     }
 
     private func overflowJumpButton(proxy: ScrollViewProxy, horizontal: Bool, toEnd: Bool, size: CGFloat) -> some View {
@@ -481,8 +491,8 @@ struct CustomDockView: View {
         (DockProfileColor(rawValue: profile.color) ?? .blue).displayColor
     }
 
-    @ViewBuilder private func itemViews(horizontal: Bool, size: CGFloat) -> some View {
-        ForEach(renderModel.positionedEntries(settings: settings, scale: size), id: \.visualID) { positioned in
+    @ViewBuilder private func itemViews(model: DockRenderModel, horizontal: Bool, size: CGFloat) -> some View {
+        ForEach(model.positionedEntries(settings: settings, scale: size), id: \.visualID) { positioned in
             let entry = positioned.entry
             switch entry {
             case .item(let item, let pinned):
@@ -494,7 +504,7 @@ struct CustomDockView: View {
                         .accessibilityLabel(item.displayName)
                     if isPreview { spacer.allowsHitTesting(false) }
                     else { spacer
-                        .draggable(DockDragPayload(profileID: profile.id, itemIDs: [item.id]))
+                        .draggable(DockDragPayload(profileID: profileID, itemIDs: [item.id]))
                         .dropDestination(for: DockDragPayload.self) { values, _ in handleTypedDrop(values, before: item.id) }
                     }
                 } else {
@@ -538,6 +548,8 @@ struct CustomDockView: View {
 
     @ViewBuilder private func itemView(_ item: DockItem, horizontal: Bool, size: CGFloat, pinned: Bool, center: CGFloat = 0) -> some View {
         let tileWidth = DockSurfaceMetrics.itemLength(item, settings: settings, scale: size)
+        let isMissing = AppLauncher.isMissingTarget(item)
+        let isRunning = showsRunningIndicator(item)
         let tile = Button {
             guard !isPreview else { return }
             if item.type == .widget {
@@ -563,7 +575,7 @@ struct CustomDockView: View {
         } label: {
             Group {
                 if item.type == .widget {
-                    WidgetCompactView(store: store, item: item, profileID: profile.id, sampleMode: isPreview && !usesLivePreviewData, presentationSettings: settings)
+                    WidgetCompactView(store: store, item: item, profileID: profileID, sampleMode: isPreview && !usesLivePreviewData, presentationSettings: settings)
                         .scaleEffect(size)
                         .frame(width: tileWidth, height: 54 * size)
                 } else {
@@ -573,12 +585,12 @@ struct CustomDockView: View {
             .frame(width: tileWidth, height: 54 * size)
             .background(tileBackground(item), in: RoundedRectangle(cornerRadius: 12 * size, style: .continuous))
             .overlay(alignment: DockRunningIndicator.alignment(settings.customDockPosition)) {
-                if showsRunningIndicator(item) {
+                if isRunning {
                     DockRunningIndicator(style: settings.customDockStyle.indicator, position: settings.customDockPosition, scale: size)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if AppLauncher.isMissingTarget(item) {
+                if isMissing {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 11 * size, weight: .semibold))
                         .foregroundStyle(.orange)
@@ -604,11 +616,11 @@ struct CustomDockView: View {
                         .accessibilityLabel("Notification badge \(badge)")
                 }
             }
-            .help(AppLauncher.isMissingTarget(item) ? "\(item.displayName) · Saved location unavailable" : item.displayName)
-            .accessibilityValue(showsRunningIndicator(item) ? "Running" : "")
+            .help(isMissing ? "\(item.displayName) · Saved location unavailable" : item.displayName)
+            .accessibilityValue(isRunning ? "Running" : "")
         }
         .buttonStyle(DockTileButtonStyle())
-        .accessibilityHint(AppLauncher.isMissingTarget(item)
+        .accessibilityHint(isMissing
             ? "Saved location unavailable. Re-add the item from its current location."
             : "")
         .scaleEffect(magnification(center: center, isWidget: item.type == .widget), anchor: magnificationAnchor)
@@ -636,14 +648,14 @@ struct CustomDockView: View {
                     Menu("Widget layout") {
                         ForEach(WidgetPresentationCatalog.options(for: item.widgetKind ?? item.title)) { option in
                             Button(option.title) {
-                                store.updateWidgetConfiguration(itemID: item.id, in: profile.id) { $0.widgetLayout = option.layout }
+                                store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.widgetLayout = option.layout }
                             }
                         }
                     }
                 }
                 if item.id != systemTrashItem.id {
                     Button("Duplicate Widget", systemImage: "plus.square.on.square") {
-                        store.duplicateWidget(item.id, in: profile.id)
+                        store.duplicateWidget(item.id, in: profileID)
                     }
                 }
             } else if item.type == .folder {
@@ -654,7 +666,7 @@ struct CustomDockView: View {
                 Menu("Icon Color") {
                     ForEach(DockProfileColor.allCases) { color in
                         Button {
-                            store.updateItem(item.id, in: profile.id) { $0.folderIconColor = color }
+                            store.updateItem(item.id, in: profileID) { $0.folderIconColor = color }
                         } label: {
                             if item.folderIconColor == color { Label(color.title, systemImage: "checkmark") }
                             else { Text(color.title) }
@@ -664,10 +676,10 @@ struct CustomDockView: View {
                 Button("Set Letter…") { editFolderLetter(item) }
                 Toggle("Show Name Below Icon", isOn: Binding(
                     get: { item.showsFolderLabel },
-                    set: { value in store.updateItem(item.id, in: profile.id) { $0.showFolderLabel = value } }
+                    set: { value in store.updateItem(item.id, in: profileID) { $0.showFolderLabel = value } }
                 ))
                 Button("Reset Icon", role: .destructive) {
-                    store.updateItem(item.id, in: profile.id) {
+                    store.updateItem(item.id, in: profileID) {
                         $0.folderIconColor = nil
                         $0.folderIconLetter = nil
                         $0.folderIconNumber = nil
@@ -679,11 +691,11 @@ struct CustomDockView: View {
                 Button("Change Address…", systemImage: "link") { changeLinkAddress(item) }
                 Menu("Choose Icon") {
                     Button("Site Icon or Default") {
-                        store.updateItem(item.id, in: profile.id) { $0.linkIcon = nil }
+                        store.updateItem(item.id, in: profileID) { $0.linkIcon = nil }
                     }
                     ForEach(DockLinkIcon.allCases) { icon in
                         Button {
-                            store.updateItem(item.id, in: profile.id) { $0.linkIcon = icon }
+                            store.updateItem(item.id, in: profileID) { $0.linkIcon = icon }
                         } label: {
                             if item.linkIcon == icon { Label(icon.title, systemImage: "checkmark") }
                             else { Label(icon.title, systemImage: icon.rawValue) }
@@ -693,7 +705,7 @@ struct CustomDockView: View {
                 Button("Fetch Site Icon…", systemImage: "globe") { fetchLinkIcon(item) }
                 if item.linkFaviconData != nil {
                     Button("Remove Site Icon", role: .destructive) {
-                        store.updateItem(item.id, in: profile.id) { $0.linkFaviconData = nil }
+                        store.updateItem(item.id, in: profileID) { $0.linkFaviconData = nil }
                     }
                 }
             } else if item.type == .file, let fileURL = item.url {
@@ -713,14 +725,14 @@ struct CustomDockView: View {
             if pinned, [.application, .file, .folder].contains(item.type) {
                 Button("Locate…", systemImage: "folder.badge.questionmark") {
                     guard let repaired = AppLauncher.chooseReplacement(for: item) else { return }
-                    store.updateItem(item.id, in: profile.id) { $0 = repaired }
+                    store.updateItem(item.id, in: profileID) { $0 = repaired }
                 }
             }
             Divider()
             if pinned {
-                Button("Remove from Dock", role: .destructive) { store.removeItem(item.id, from: profile.id) }
+                Button("Remove from Dock", role: .destructive) { store.removeItem(item.id, from: profileID) }
             } else {
-                Button("Keep in Dock") { store.add(item, to: profile.id) }
+                Button("Keep in Dock") { store.add(item, to: profileID) }
             }
             Divider()
             switchProfileMenu
@@ -732,7 +744,7 @@ struct CustomDockView: View {
                     if openPopoutTabs.count > 1 { popoutTabBar }
                     DockScrollView(.vertical) {
                         if activeItem.type == .widget {
-                            WidgetPopout(store: store, item: activeItem, profileID: profile.id)
+                            WidgetPopout(store: store, item: activeItem, profileID: profileID)
                                 .frame(minWidth: 250, minHeight: 150, alignment: .topLeading)
                         } else if activeItem.type == .folder, let folderURL = activeItem.url {
                             FolderContentsPopout(folderURL: folderURL, folderName: activeItem.displayName) { popouts.dismiss() }
@@ -750,7 +762,7 @@ struct CustomDockView: View {
 
         if pinned, popouts.anchorID == nil, !isPreview {
             tile
-                .draggable(DockDragPayload(profileID: profile.id, itemIDs: [item.id]))
+                .draggable(DockDragPayload(profileID: profileID, itemIDs: [item.id]))
                 .dropDestination(for: DockDragPayload.self) { values, _ in
                     handleTypedDrop(values, before: item.id)
                 }
@@ -758,7 +770,7 @@ struct CustomDockView: View {
         } else if !isPreview, !pinned, item.type == .application,
                   popouts.anchorID == nil {
             tile.allowsHitTesting(!isPreview)
-                .draggable(DockDragPayload(profileID: profile.id, itemIDs: [item.id]))
+                .draggable(DockDragPayload(profileID: profileID, itemIDs: [item.id]))
                 .dropDestination(for: DockDragPayload.self) { values, _ in
                     handleTypedDrop(values, before: nil, unpin: true)
                 }
@@ -786,7 +798,7 @@ struct CustomDockView: View {
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        store.updateItem(item.id, in: profile.id) { $0.folderCustomName = name.isEmpty ? nil : name }
+        store.updateItem(item.id, in: profileID) { $0.folderCustomName = name.isEmpty ? nil : name }
     }
 
     private func editFolderLetter(_ item: DockItem) {
@@ -800,12 +812,12 @@ struct CustomDockView: View {
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         let letter = String(field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)).uppercased()
-        store.updateItem(item.id, in: profile.id) { $0.folderIconLetter = letter.isEmpty ? nil : letter }
+        store.updateItem(item.id, in: profileID) { $0.folderIconLetter = letter.isEmpty ? nil : letter }
     }
 
     private var renderModel: DockRenderModel {
         DockRenderModel(profile: profile, settings: settings, runningApplications: runningApps.map(\.item),
-                        windows: isPreview && !usesLivePreviewData ? [] : windowMonitor.windows, runningMediaSources: isPreview && !usesLivePreviewData ? Set(NowPlayingSource.allCases) : nowPlayingMonitor.runningSources)
+                        windows: isPreview && !usesLivePreviewData ? [] : windowMonitor.windows, runningMediaSources: isPreview && !usesLivePreviewData ? Set(NowPlayingSource.allCases) : runningMediaSources)
     }
 
     private var magnificationAnchor: UnitPoint {
@@ -817,10 +829,14 @@ struct CustomDockView: View {
     }
 
     private func updateHover(_ phase: HoverPhase, horizontal: Bool) {
-        switch phase {
-        case .active(let location): hoverPosition = horizontal ? location.x : location.y
-        case .ended: hoverPosition = nil
+        // The position only drives magnification. Without it, storing every pointer move
+        // would re-render the whole Dock for no visible change.
+        var position: CGFloat?
+        if case .active(let location) = phase, !isPreview, popouts.anchorID == nil,
+           settings.magnificationEnabled, !accessibility.reduceMotion {
+            position = horizontal ? location.x : location.y
         }
+        if hoverPosition != position { hoverPosition = position }
     }
 
     private func magnification(center: CGFloat, isWidget: Bool) -> CGFloat {
@@ -839,22 +855,22 @@ struct CustomDockView: View {
             // installed copy may be pinned by a bundle-only payload.
             let matches = runningApps.filter { $0.item.bundleIdentifier == bundleID }
             guard !unpin, matches.count == 1 else { return false }
-            store.insert(matches[0].item, before: targetID, in: profile.id)
+            store.insert(matches[0].item, before: targetID, in: profileID)
             return true
         }
-        guard value.profileID == profile.id, !value.itemIDs.isEmpty else { return false }
+        guard value.profileID == profileID, !value.itemIDs.isEmpty else { return false }
         let running = runningApps.filter { value.itemIDs.contains($0.item.id) }
         if !running.isEmpty {
             guard !unpin, running.count == value.itemIDs.count else { return false }
-            for app in running { store.insert(app.item, before: targetID, in: profile.id) }
+            for app in running { store.insert(app.item, before: targetID, in: profileID) }
             return true
         }
         if unpin {
             let apps = profile.items.filter { value.itemIDs.contains($0.id) && $0.type == .application }
             guard !apps.isEmpty else { return false }
-            store.removeItems(Set(apps.map(\.id)), from: profile.id)
+            store.removeItems(Set(apps.map(\.id)), from: profileID)
         } else {
-            store.moveItems(Set(value.itemIDs), before: targetID, in: profile.id)
+            store.moveItems(Set(value.itemIDs), before: targetID, in: profileID)
         }
         return true
     }
@@ -865,10 +881,10 @@ struct CustomDockView: View {
         for url in urls.prefix(100) {
             if url.isFileURL, FileManager.default.fileExists(atPath: url.path) {
                 let folder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-                store.add(url.pathExtension == "app" ? .application(at: url) : .file(at: url, isFolder: folder), to: profile.id)
+                store.add(url.pathExtension == "app" ? .application(at: url) : .file(at: url, isFolder: folder), to: profileID)
                 added = true
             } else if ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil {
-                store.add(.link(url, title: url.host ?? url.absoluteString), to: profile.id)
+                store.add(.link(url, title: url.host ?? url.absoluteString), to: profileID)
                 added = true
             }
         }
@@ -936,7 +952,7 @@ struct CustomDockView: View {
             return NowPlayingVisibilityPolicy.showsTile(
                 hideWhenClosed: configuration.nowPlayingHidesWhenClosed,
                 enabledSources: Set(configuration.nowPlayingEnabledSources),
-                runningSources: nowPlayingMonitor.runningSources)
+                runningSources: runningMediaSources)
         }
     }
 

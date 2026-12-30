@@ -3,6 +3,24 @@ import AppKit
 @MainActor
 enum AppLauncher {
     private static let icons: NSCache<NSString, NSImage> = { let cache = NSCache<NSString, NSImage>(); cache.countLimit = 256; return cache }()
+    private static let linkIcons: NSCache<NSData, NSImage> = { let cache = NSCache<NSData, NSImage>(); cache.countLimit = 64; return cache }()
+
+    /// Shared Launch Services icon for a path. Callers must not mutate the result.
+    static func fileIcon(at url: URL, variant: String = "") -> NSImage {
+        let key = "\(url.path)|\(variant)" as NSString
+        if let cached = icons.object(forKey: key) { return cached }
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        icons.setObject(icon, forKey: key)
+        return icon
+    }
+
+    private static func favicon(_ data: Data) -> NSImage? {
+        if let cached = linkIcons.object(forKey: data as NSData) { return cached.copy() as? NSImage ?? cached }
+        guard let image = NSImage(data: data) else { return nil }
+        linkIcons.setObject(image, forKey: data as NSData)
+        return image.copy() as? NSImage ?? image
+    }
+
     static func resolvedURL(for item: DockItem) -> URL? {
         // Keep the selected installed copy/version. Bundle-ID resolution is a
         // relocation fallback, never a reason to substitute another live bundle.
@@ -96,7 +114,7 @@ enum AppLauncher {
             let image: NSImage
             if let symbol = item.linkIcon,
                let chosen = NSImage(systemSymbolName: symbol.rawValue, accessibilityDescription: item.title) { image = chosen }
-            else if let data = item.linkFaviconData, let favicon = NSImage(data: data) { image = favicon }
+            else if let data = item.linkFaviconData, let saved = favicon(data) { image = saved }
             else { image = NSImage(systemSymbolName: "globe", accessibilityDescription: item.title) ?? NSImage() }
             image.size = NSSize(width: size, height: size)
             return image
@@ -104,10 +122,7 @@ enum AppLauncher {
         if let url = resolvedURL(for: item), url.isFileURL {
             let day = item.bundleIdentifier == "com.apple.iCal" ? String(Calendar.current.ordinality(of: .day, in: .era, for: .now) ?? 0) : ""
             // Cache the source image, not every fractional size during a resize.
-            let key = "\(url.path)|\(day)" as NSString
-            let original: NSImage
-            if let cached = icons.object(forKey: key) { original = cached }
-            else { original = NSWorkspace.shared.icon(forFile: url.path); icons.setObject(original, forKey: key) }
+            let original = fileIcon(at: url, variant: day)
             let icon = original.copy() as? NSImage ?? original
             icon.size = NSSize(width: size, height: size)
             return icon

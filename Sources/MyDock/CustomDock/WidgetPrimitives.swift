@@ -444,8 +444,19 @@ struct LocalWidgetDockFace: View {
     private var kind: String { item.widgetKind ?? item.title }
     private var c: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
     var body: some View {
-        TimelineView(.periodic(from: .now, by: ((kind == "Focus Timer" && c.focusStartedAt != nil) || (kind == "Stopwatch" && c.stopwatchStartedAt != nil) || (kind == "Countdown" && (c.countdownStartedAt != nil || c.countdownMode == .targetDate))) ? 1 : 30)) { context in
+        TimelineView(.periodic(from: .now, by: isCounting ? 1 : 30)) { context in
             face(at: context.date)
+        }
+    }
+    /// Only a running timer needs per-second updates; a missing or past target date does not.
+    private var isCounting: Bool {
+        switch kind {
+        case "Focus Timer": return c.focusStartedAt != nil
+        case "Stopwatch": return c.stopwatchStartedAt != nil
+        case "Countdown":
+            guard c.countdownMode == .targetDate else { return c.countdownStartedAt != nil }
+            return c.countdownTargetDate.map { $0 > .now } ?? false
+        default: return false
         }
     }
     @ViewBuilder private func face(at date: Date) -> some View {

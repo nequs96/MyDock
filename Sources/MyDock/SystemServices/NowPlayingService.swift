@@ -125,10 +125,19 @@ final class NowPlayingMonitor: ObservableObject {
     }
 
     private func refreshRunningSources() {
-        runningSources = Set(NowPlayingSource.allCases.filter { source in
+        let running = Set(NowPlayingSource.allCases.filter { source in
             NSRunningApplication.runningApplications(withBundleIdentifier: source.bundleIdentifier)
                 .contains(where: { !$0.isTerminated })
         })
+        // Every app launch lands here; publish only real changes.
+        if runningSources != running { runningSources = running }
+    }
+
+    /// Writing nil over nil still publishes, so idle polls must check first.
+    private func clearReading(_ source: NowPlayingSource) {
+        if snapshots[source] != nil { snapshots[source] = nil }
+        if errors[source] != nil { errors[source] = nil }
+        clearArtwork(source)
     }
 
     func setDockVisible(_ visible: Bool) {
@@ -172,9 +181,7 @@ final class NowPlayingMonitor: ObservableObject {
 
     func refresh(_ source: NowPlayingSource) {
         guard NSRunningApplication.runningApplications(withBundleIdentifier: source.bundleIdentifier).contains(where: { !$0.isTerminated }) else {
-            snapshots[source] = nil
-            errors[source] = nil
-            clearArtwork(source)
+            clearReading(source)
             return
         }
 
@@ -203,13 +210,11 @@ final class NowPlayingMonitor: ObservableObject {
         guard let result = await execute(script, source: source), !Task.isCancelled else { return }
         do {
             guard let snapshot = try NowPlayingResponseParser.snapshot(from: result) else {
-                snapshots[source] = nil
-                errors[source] = nil
-                clearArtwork(source)
+                clearReading(source)
                 return
             }
-            snapshots[source] = snapshot
-            errors[source] = nil
+            if snapshots[source] != snapshot { snapshots[source] = snapshot }
+            if errors[source] != nil { errors[source] = nil }
             updateArtwork(for: snapshot, source: source)
         } catch {
             errors[source] = "The player returned track data MyDock couldn't read."
@@ -290,7 +295,7 @@ final class NowPlayingMonitor: ObservableObject {
         artworkTasks[source]?.cancel()
         artworkTasks[source] = nil
         artworkKeys[source] = nil
-        artwork[source] = nil
+        if artwork[source] != nil { artwork[source] = nil }
     }
 
     private func musicArtworkData() async -> Data? {
@@ -311,7 +316,7 @@ final class NowPlayingMonitor: ObservableObject {
         do {
             let response = try await BoundedAutomationRunner.run(sourceText)
             guard !Task.isCancelled else { return nil }
-            errors[source] = nil
+            if errors[source] != nil { errors[source] = nil }
             return response
         } catch {
             guard !Task.isCancelled else { return nil }

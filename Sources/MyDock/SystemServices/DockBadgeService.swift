@@ -120,14 +120,15 @@ final class DockBadgeMonitor: ObservableObject {
         refreshTask?.cancel()
         refreshTask = nil
         guard isEnabled, dockIsVisible, DockBadgeReader.isSupported else {
-            badges = [:]
+            if !badges.isEmpty { badges = [:] }
             return
         }
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 let latest = await Task.detached(priority: .utility) { DockBadgeReader.read() }.value
                 guard !Task.isCancelled, let self else { return }
-                self.badges = latest
+                // Publishing an unchanged reading would re-render the whole Dock every poll.
+                if self.badges != latest { self.badges = latest }
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }

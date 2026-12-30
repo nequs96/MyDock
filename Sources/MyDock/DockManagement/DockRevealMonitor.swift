@@ -38,6 +38,10 @@ final class DockRevealMonitor {
     private var localMouseMonitor: Any?
     private var samplingTask: Task<Void, Never>?
     private var dwellTask: Task<Void, Never>?
+    private var pointerSampleTask: Task<Void, Never>?
+    private var lastPointerSample: ContinuousClock.Instant?
+    /// Pointer events arrive at display or mouse rate; one sample per spacing is enough.
+    private static let pointerSampleSpacing = Duration.milliseconds(50)
     private var menuObservations: [AnyCancellable] = []
     private(set) var menuTrackingDepth = 0
 
@@ -62,7 +66,8 @@ final class DockRevealMonitor {
         guard samplingTask == nil else { return }
         samplingTask = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                // The tolerance lets macOS coalesce this idle wakeup with others.
+                do { try await Task.sleep(for: .milliseconds(500), tolerance: .milliseconds(150)) } catch { return }
                 guard let self else { return }
                 sample()
             }
@@ -73,12 +78,12 @@ final class DockRevealMonitor {
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseDragged]
         if globalMouseMonitor == nil {
             globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] _ in
-                Task { @MainActor [weak self] in self?.sample() }
+                MainActor.assumeIsolated { self?.pointerDidChange() }
             }
         }
         if localMouseMonitor == nil {
             localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
-                Task { @MainActor [weak self] in self?.sample() }
+                MainActor.assumeIsolated { self?.pointerDidChange() }
                 return event
             }
         }
@@ -86,6 +91,8 @@ final class DockRevealMonitor {
 
     func stopPointerMonitoring() {
         cancelDwell()
+        pointerSampleTask?.cancel()
+        pointerSampleTask = nil
         if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
         if let localMouseMonitor { NSEvent.removeMonitor(localMouseMonitor) }
         globalMouseMonitor = nil
@@ -109,6 +116,23 @@ final class DockRevealMonitor {
         } else {
             cancelDwell()
             present(decision)
+        }
+    }
+
+    /// Coalesces a burst of pointer events into one deferred sample. The sample reads the
+    /// current pointer location, so the final position of a burst is never lost.
+    private func pointerDidChange() {
+        guard pointerSampleTask == nil else { return }
+        let elapsed = lastPointerSample.map { $0.duration(to: .now) } ?? Self.pointerSampleSpacing
+        let wait = max(.zero, Self.pointerSampleSpacing - elapsed)
+        pointerSampleTask = Task { [weak self] in
+            if wait > .zero {
+                do { try await Task.sleep(for: wait) } catch { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            pointerSampleTask = nil
+            lastPointerSample = .now
+            sample()
         }
     }
 

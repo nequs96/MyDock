@@ -168,10 +168,10 @@ enum RuntimeDockApplications {
                 bundleURL: url, isRegularApplication: app.activationPolicy == .regular, isTerminated: app.isTerminated)
         }
         return RunningApplicationFilter.visible(descriptors, excluding: []).map { descriptor in
-            var item = DockItem.application(at: descriptor.bundleURL)
+            // NSRunningApplication already supplies name and identifier; don't reread each bundle.
+            var item = DockItem(type: .application, title: descriptor.name, url: descriptor.bundleURL,
+                                bundleIdentifier: descriptor.bundleIdentifier)
             item.id = RuntimeDockIdentity.uuid("running:\(descriptor.id)")
-            item.title = descriptor.name
-            item.bundleIdentifier = descriptor.bundleIdentifier
             return item
         }
     }

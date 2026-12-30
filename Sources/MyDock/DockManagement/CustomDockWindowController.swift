@@ -463,7 +463,8 @@ final class CustomDockWindowController {
     private func hideDockPanel() {
         if panel?.isVisible == true { DiagnosticsService.shared.record(.customDockHidden) }
         presentDock(visible: false)
-        revealPanel?.orderFrontRegardless()
+        // This runs for every sample while hidden; only reorder a handle that is off screen.
+        if revealPanel?.isVisible == false { revealPanel?.orderFrontRegardless() }
         SystemActivityMonitor.shared.setDockVisible(false)
         NetworkActivityMonitor.shared.setDockVisible(false)
         NowPlayingMonitor.shared.setDockVisible(false)

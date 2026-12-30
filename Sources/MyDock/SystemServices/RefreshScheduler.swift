@@ -89,6 +89,8 @@ final class RefreshScheduler {
         let nextTimer = Timer(timeInterval: max(0.01, delay), repeats: false) { [weak self] _ in
             Task { @MainActor in self?.fireDueSubscriptions() }
         }
+        // Lets macOS coalesce the wakeup; refresh intervals are seconds to hours.
+        nextTimer.tolerance = min(max(0, delay) * 0.1, 1)
         timer = nextTimer
         RunLoop.main.add(nextTimer, forMode: .common)
     }

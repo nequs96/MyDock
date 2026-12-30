@@ -370,7 +370,7 @@ struct AppFolderCompactView: View {
             } else {
                 LazyVGrid(columns: [GridItem(.fixed(17)), GridItem(.fixed(17))], spacing: 2) {
                     ForEach(configuration.appFolderApplications.prefix(4)) { application in
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: application.url.path))
+                        Image(nsImage: AppLauncher.fileIcon(at: application.url))
                             .resizable().scaledToFit().frame(width: 17, height: 17)
                     }
                 }
@@ -434,7 +434,7 @@ private struct AppFolderPopoutView: View {
                             HStack(spacing: 8) {
                                 Button { NSWorkspace.shared.open(application.url) } label: {
                                     HStack(spacing: 8) {
-                                        Image(nsImage: NSWorkspace.shared.icon(forFile: application.url.path))
+                                        Image(nsImage: AppLauncher.fileIcon(at: application.url))
                                             .resizable().scaledToFit().frame(width: 26, height: 26)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(application.name).lineLimit(1)
