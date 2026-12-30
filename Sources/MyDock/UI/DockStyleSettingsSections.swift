@@ -60,6 +60,12 @@ struct DockStyleSettingsSections: View {
         return copy
     }
 
+    private func preview(shape preset: DockShapePreset) -> AppSettings {
+        var copy = settings
+        preset.apply(to: &copy)
+        return copy
+    }
+
     // MARK: Theme and material
 
     private var themeCard: some View {
@@ -109,7 +115,7 @@ struct DockStyleSettingsSections: View {
                                selection: DockShapePreset.allCases.first { $0.matches(settings) }, minimumWidth: 120,
                                title: { $0.title },
                                select: { preset in update { preset.apply(to: &$0) } },
-                               picture: { MiniDockPicture(settings: preview($0), height: 48) })
+                               picture: { MiniDockPicture(settings: preview(shape: $0), height: 48) })
             SettingsNote("Sets corner roundness, padding, border and shadow together.")
             Toggle("Separate islands", isOn: flag(\.islands))
             styleSlider("Island gap", \.islandGap, DockAppearanceBounds.islandGap, step: 1,
