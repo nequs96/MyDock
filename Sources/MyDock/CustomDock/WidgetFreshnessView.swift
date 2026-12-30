@@ -28,12 +28,13 @@ struct WidgetFreshnessView: View {
                         if coordinator.refreshing.contains(query) { ProgressView().controlSize(.mini) }
                         Text(status(at: context.date)).font(.caption2).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Retry", action: refresh).controlSize(.small)
-                            .disabled(coordinator.refreshing.contains(query))
+                        if coordinator.errors[query] != nil {
+                            Button("Retry", action: refresh).controlSize(.small)
+                                .disabled(coordinator.refreshing.contains(query))
+                        }
                     }
                     if let error = coordinator.errors[query] {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                        WidgetNotice(message: error)
                     }
                 }.accessibilityElement(children: .contain)
             }

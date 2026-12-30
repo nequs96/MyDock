@@ -67,7 +67,7 @@ struct WidgetCardPreview: View {
                 if selected == .wide { VStack(alignment: .leading, spacing: 3) { Text("Design review").font(.system(size: 10, weight: .semibold)); Text("10:30 AM").font(.system(size: 9)).foregroundStyle(.secondary) } }
             }.padding(.horizontal, 9)
         case "AI Limits":
-            VStack(alignment: .leading, spacing: 3) { WidgetHeader(kind: kind, title: "Claude"); MetricText(value: "72%", unit: "left", size: 19); if selected == .standard { Text("Session window").font(.system(size: 8)).foregroundStyle(.secondary) }; UsageBar(fraction: 0.72, color: WidgetPalette.accent(kind)) }.padding(.horizontal, 9)
+            VStack(alignment: .leading, spacing: 3) { WidgetHeader(kind: kind, title: "Claude"); MetricText(value: "72%", unit: "left", size: 19); if selected == .standard { Text("Session window").font(.system(size: 8)).foregroundStyle(.secondary) }; UsageBar(fraction: 0.72) }.padding(.horizontal, 9)
         default: LocalWidgetDockFace(item: sampleItem)
         }
     }

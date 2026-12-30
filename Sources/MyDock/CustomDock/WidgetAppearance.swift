@@ -6,13 +6,19 @@ enum WidgetDesign {
     static let inset = Color.primary.opacity(0.045)
 }
 
+/// Neutral identity tile. Decorative: the adjacent title carries the meaning.
 struct WidgetEmblem: View {
     var kind: String
     var style: WidgetIconStyle = .tinted
     var size: CGFloat = 28
     var body: some View {
-        DockSymbolTile(symbol: WidgetRegistry.all.first { $0.name == kind }?.symbol ?? "square.grid.2x2",
-                       color: WidgetPalette.accent(kind), size: size)
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(DockDesign.fill)
+            .overlay(Image(systemName: WidgetRegistry.all.first { $0.name == kind }?.symbol ?? "square.grid.2x2")
+                .font(.system(size: size * 0.48, weight: .medium))
+                .foregroundStyle(.primary.opacity(0.8)))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -125,8 +131,9 @@ struct WidgetSection<Content: View>: View {
     var title: String
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
             content
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .modifier(AppSurface())
