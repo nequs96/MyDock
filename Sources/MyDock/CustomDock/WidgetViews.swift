@@ -1046,33 +1046,33 @@ private struct HydrationPopoutView: View {
                     .help("Record the configured amount without changing the reminder timer.")
             }
             WidgetSection(title: "Settings") {
-            Toggle("Save drink history", isOn: binding(\.hydrationSaveHistory))
-            Toggle("Track drink amounts", isOn: binding(\.hydrationTrackAmounts))
-            Toggle("Water reminders", isOn: Binding(get: { configuration.hydrationRemindersEnabled }, set: { enabled in
-                setReminders(enabled)
-            }))
-            Stepper(value: binding(\.hydrationReminderIntervalMinutes), in: 30...240, step: 15) {
-                Text("Every \(configuration.hydrationReminderIntervalMinutes) minutes").font(.caption)
-            }
-            .disabled(!configuration.hydrationRemindersEnabled)
-            if let reminderMessage {
-                Text(reminderMessage).font(.caption).foregroundStyle(.secondary)
-            }
-            if reminderPermissionDenied {
-                Button("Open Notification Settings") {
-                    guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
-                    NSWorkspace.shared.open(url)
+                Toggle("Save drink history", isOn: binding(\.hydrationSaveHistory))
+                Toggle("Track drink amounts", isOn: binding(\.hydrationTrackAmounts))
+                Toggle("Water reminders", isOn: Binding(get: { configuration.hydrationRemindersEnabled }, set: { enabled in
+                    setReminders(enabled)
+                }))
+                Stepper(value: binding(\.hydrationReminderIntervalMinutes), in: 30...240, step: 15) {
+                    Text("Every \(configuration.hydrationReminderIntervalMinutes) minutes").font(.caption)
                 }
-                .font(.caption)
-            }
-            Stepper(value: binding(\.hydrationDefaultAmountML), in: 50...1_000, step: 50) {
-                Text("Drink size: \(configuration.hydrationDefaultAmountML) mL").font(.caption)
-            }
-            .disabled(!configuration.hydrationTrackAmounts)
-            if !configuration.hydrationSaveHistory {
-                Text("Turn on history to log drinks. Existing entries are kept.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+                .disabled(!configuration.hydrationRemindersEnabled)
+                if let reminderMessage {
+                    Text(reminderMessage).font(.caption).foregroundStyle(.secondary)
+                }
+                if reminderPermissionDenied {
+                    Button("Open Notification Settings") {
+                        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+                        NSWorkspace.shared.open(url)
+                    }
+                    .font(.caption)
+                }
+                Stepper(value: binding(\.hydrationDefaultAmountML), in: 50...1_000, step: 50) {
+                    Text("Drink size: \(configuration.hydrationDefaultAmountML) mL").font(.caption)
+                }
+                .disabled(!configuration.hydrationTrackAmounts)
+                if !configuration.hydrationSaveHistory {
+                    Text("Turn on history to log drinks. Existing entries are kept.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             HStack {
                 Text("History").font(DockDesign.sectionTitle)

@@ -135,25 +135,25 @@ private struct NowPlayingPopoutWidgetView: View {
             if let errorMessage { WidgetNotice(message: errorMessage) }
 
             DisclosureGroup("Player options") {
-            VStack(alignment: .leading, spacing: 8) {
-            if showsSeekControls {
-                HStack {
-                    Text("Seek interval").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Stepper("\(skipSeconds) sec", value: $skipSeconds, in: 5...60, step: 5)
-                        .font(.caption).frame(maxWidth: 150)
+                VStack(alignment: .leading, spacing: 8) {
+                    if showsSeekControls {
+                        HStack {
+                            Text("Seek interval").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Stepper("\(skipSeconds) sec", value: $skipSeconds, in: 5...60, step: 5)
+                                .font(.caption).frame(maxWidth: 150)
+                        }
+                    }
+                    Toggle("Show previous/next controls", isOn: $showsTrackControls).font(.caption)
+                    Toggle("Show seek controls", isOn: $showsSeekControls).font(.caption)
+                    Toggle("Hide tile when all enabled players are closed", isOn: $hideWhenClosed)
+                        .font(.caption)
+                    if hideWhenClosed {
+                        Text("The tile reappears when any enabled player opens. If all players are closed, use Manage Docks to change this setting.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
-            }
-            Toggle("Show previous/next controls", isOn: $showsTrackControls).font(.caption)
-            Toggle("Show seek controls", isOn: $showsSeekControls).font(.caption)
-            Toggle("Hide tile when all enabled players are closed", isOn: $hideWhenClosed)
-                .font(.caption)
-            if hideWhenClosed {
-                Text("The tile reappears when any enabled player opens. If all players are closed, use Manage Docks to change this setting.")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
-            }
-            .padding(.top, 8)
+                .padding(.top, 8)
             }
             .font(.caption)
         }
