@@ -291,70 +291,62 @@ private struct WeatherPopoutWidgetView: View {
     }
 
     private func currentSummary(_ forecast: WeatherForecast) -> some View {
-        HStack(spacing: 14) {
+        VStack(spacing: 4) {
             Image(systemName: WeatherCode.symbol(forecast.weatherCode, isDay: forecast.isDay))
-                .font(.system(size: 34)).symbolRenderingMode(.multicolor).frame(width: 48)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(temperatureText(forecast.temperature))
-                    .font(WidgetStyle.hero.monospacedDigit())
-                Text(WeatherCode.description(forecast.weatherCode)).font(.callout.weight(.medium))
-                Text("Feels like \(temperatureText(forecast.apparentTemperature))")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
+                .font(.system(size: 60)).symbolRenderingMode(.multicolor)
+            Text(temperatureText(forecast.temperature))
+                .font(WidgetStyle.numeral(72)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+            Text(WeatherCode.description(forecast.weatherCode)).font(.system(size: 17, weight: .bold, design: .rounded))
+            IslandChip(text: "Feels like \(temperatureText(forecast.apparentTemperature))", color: .primary, size: 12)
         }
-        .padding(WidgetStyle.insetPadding)
-        .background(weatherBackground(for: forecast.weatherCode), in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+        .background(weatherBackground(for: forecast.weatherCode), in: RoundedRectangle(cornerRadius: WidgetStyle.cardRadius, style: .continuous))
     }
 
     private func conditionDetails(_ forecast: WeatherForecast) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-        HStack(spacing: 0) {
-            detailCell("Humidity", value: "\(forecast.relativeHumidity)%", symbol: "humidity")
-            detailCell("Wind", value: forecast.windSpeed.isFinite && abs(forecast.windSpeed) < 10_000 ? "\(Int(forecast.windSpeed.rounded())) km/h" : "—", symbol: "wind")
-            detailCell("Precipitation", value: "\(forecast.precipitation.formatted(.number.precision(.fractionLength(0...1)))) mm", symbol: "drop")
-        }
-        Text("The temperature setting changes °C / °F. Wind stays in km/h and precipitation in mm.")
-            .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                detailCell("Humidity", value: "\(forecast.relativeHumidity)%", symbol: "humidity")
+                detailCell("Wind", value: forecast.windSpeed.isFinite && abs(forecast.windSpeed) < 10_000 ? "\(Int(forecast.windSpeed.rounded())) km/h" : "—", symbol: "wind")
+                detailCell("Precipitation", value: "\(forecast.precipitation.formatted(.number.precision(.fractionLength(0...1)))) mm", symbol: "drop")
+            }
+            Text("The temperature setting changes °C / °F. Wind stays in km/h and precipitation in mm.")
+                .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func detailCell(_ title: String, value: String, symbol: String) -> some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol).foregroundStyle(.secondary).accessibilityHidden(true)
-            Text(value).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 7)
-        .accessibilityElement(children: .combine)
+        IslandStatTile(title: title, value: value, symbol: symbol)
     }
 
     private func hourlyList(_ forecast: WeatherForecast) -> some View {
         let hours = forecast.hourly.filter { $0.timestamp > .now }.prefix(configuration.weatherForecastHours)
         return DockScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(Array(hours)) { hour in
-                    VStack(spacing: 5) {
-                        Text(hour.timestamp.formattedTime(in: forecast.timeZoneIdentifier))
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Image(systemName: WeatherCode.symbol(hour.weatherCode, isDay: true))
-                            .font(.system(size: 16)).symbolRenderingMode(.multicolor)
-                        Text(temperatureText(hour.temperature))
-                            .font(.callout.weight(.semibold).monospacedDigit())
-                        if let chance = hour.precipitationProbability {
-                            Label("\(chance)%", systemImage: "drop.fill").font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(8)
-                    .frame(minWidth: 58)
-                    .background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
-                    .accessibilityElement(children: .combine)
-                }
+                ForEach(Array(hours)) { hour in hourPill(hour, timeZone: forecast.timeZoneIdentifier) }
             }
             .padding(.vertical, 2)
         }
         .scrollIndicators(.hidden)
+    }
+
+    private func hourPill(_ hour: WeatherHour, timeZone: String) -> some View {
+        VStack(spacing: 8) {
+            Text(hour.timestamp.formattedTime(in: timeZone))
+                .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
+            Image(systemName: WeatherCode.symbol(hour.weatherCode, isDay: true))
+                .font(.system(size: 22)).symbolRenderingMode(.multicolor)
+            Text(temperatureText(hour.temperature))
+                .font(WidgetStyle.numeral(17)).monospacedDigit()
+            if let chance = hour.precipitationProbability {
+                Text("\(chance)% rain").font(.system(size: 9, weight: .semibold)).foregroundStyle(.cyan)
+            }
+        }
+        .padding(.vertical, 14)
+        .frame(width: 62)
+        .background(WidgetDesign.inset, in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 
     private func weatherBackground(for code: Int) -> some ShapeStyle {

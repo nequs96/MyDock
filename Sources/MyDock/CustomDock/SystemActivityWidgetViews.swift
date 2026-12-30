@@ -236,16 +236,13 @@ private struct SystemActivityPopoutWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Live system readings")
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                IslandLabel("Live system readings")
                 Spacer()
                 Button { monitor.refreshNow() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(DockButtonStyle(icon: true)).accessibilityLabel("Refresh system readings")
             }
-            HStack(spacing: 10) {
-                metricCard(title: "CPU", value: monitor.cpuPercentage.map { "\(Int($0.rounded()))%" } ?? "Warming up", symbol: "cpu")
-                metricCard(title: "Memory", value: memorySummary, symbol: "memorychip")
-            }
+            cpuCard
+            metricCard(title: "Memory", value: memorySummary, symbol: "memorychip")
             if let perCorePercentages = monitor.perCorePercentages {
                 WidgetSection(title: "Logical processors") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
@@ -255,8 +252,8 @@ private struct SystemActivityPopoutWidgetView: View {
                                     Text("\(index + 1)").foregroundStyle(.secondary)
                                     Spacer(minLength: 2)
                                     Text("\(Int(percentage.rounded()))%").monospacedDigit()
-                                }.font(.system(size: 10, weight: .medium))
-                                UsageBar(fraction: percentage / 100)
+                                }.font(.system(size: 11, weight: .bold, design: .rounded))
+                                UsageBar(fraction: percentage / 100, color: percentage > 85 ? .orange : .teal, height: 8)
                             }.accessibilityElement(children: .ignore)
                                 .accessibilityLabel("Core \(index + 1), \(Int(percentage.rounded())) percent")
                         }
@@ -288,11 +285,11 @@ private struct SystemActivityPopoutWidgetView: View {
             if let volume = monitor.startupVolume {
                 WidgetSection(title: volume.name) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(volume.availableBytes.formattedByteCount).font(WidgetStyle.value).monospacedDigit()
+                        Text(volume.availableBytes.formattedByteCount).font(WidgetStyle.numeral(34)).monospacedDigit()
                         Text("available").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                     }
-                    UsageBar(fraction: Double(volume.totalBytes - min(volume.availableBytes, volume.totalBytes)) / Double(max(1, volume.totalBytes)))
+                    UsageBar(fraction: Double(volume.totalBytes - min(volume.availableBytes, volume.totalBytes)) / Double(max(1, volume.totalBytes)), color: .teal, height: 14)
                     Text("\(volume.totalBytes.formattedByteCount) total capacity").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -306,9 +303,9 @@ private struct SystemActivityPopoutWidgetView: View {
                         Spacer()
                         Button("Cancel") { scanner.cancel() }
                     } else {
-                        Button("Scan Folders") { scanner.scanDefaultLocations() }.buttonStyle(DockButtonStyle(primary: true))
-                        Button("Choose Folder…", action: chooseFolder)
-                        if !scanner.results.isEmpty { Button("Again") { scanner.scanAgain() } }
+                        Button("Scan Folders") { scanner.scanDefaultLocations() }.buttonStyle(IslandButtonStyle(primary: true))
+                        Button("Choose Folder…", action: chooseFolder).buttonStyle(IslandButtonStyle())
+                        if !scanner.results.isEmpty { Button("Again") { scanner.scanAgain() }.buttonStyle(IslandButtonStyle()) }
                     }
                 }
                 if scanner.isScanning {
@@ -389,14 +386,20 @@ private struct SystemActivityPopoutWidgetView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func metricCard(title: String, value: String, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(WidgetStyle.value.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+    private var cpuCard: some View {
+        let cpu = monitor.cpuPercentage
+        return IslandCard(tint: .teal) {
+            IslandRingHero(fraction: (cpu ?? 0) / 100, color: (cpu ?? 0) > 85 ? .orange : .teal, size: 180) {
+                Text(cpu.map { "\(Int($0.rounded()))%" } ?? "…").font(WidgetStyle.numeral(48)).monospacedDigit()
+                Text(cpu == nil ? "Warming up" : "CPU").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            IslandColumns(values: monitor.cpuHistory, color: .teal, count: 30, ceiling: 100).frame(height: 44)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .widgetInset()
-        .accessibilityElement(children: .combine)
+    }
+
+    private func metricCard(title: String, value: String, symbol: String) -> some View {
+        IslandStatTile(title: title, value: value, symbol: symbol)
     }
 
     private func chooseFolder() {

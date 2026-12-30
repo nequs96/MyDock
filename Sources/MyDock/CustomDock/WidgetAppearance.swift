@@ -12,13 +12,8 @@ struct WidgetEmblem: View {
     var style: WidgetIconStyle = .tinted
     var size: CGFloat = 28
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-            .fill(DockDesign.fill)
-            .overlay(Image(systemName: WidgetRegistry.all.first { $0.name == kind }?.symbol ?? "square.grid.2x2")
-                .font(.system(size: size * 0.48, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.8)))
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        IslandGlyph(symbol: WidgetRegistry.all.first { $0.name == kind }?.symbol ?? "square.grid.2x2",
+                    color: WidgetPalette.accent(kind), size: size)
     }
 }
 
@@ -56,6 +51,9 @@ struct WidgetAppearanceControls: View {
                 sectionTitle("Dock preview")
                 WidgetCompactView(store: store, item: item, profileID: profileID, presentationSettings: previewSettings)
                     .allowsHitTesting(false)
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: WidgetStyle.cardRadius, style: .continuous))
                 if store.effectiveSettings(profileID: profileID).customDockPosition != .bottom {
                     Text("Horizontal layout shown. Side Docks use a narrow presentation.").font(.caption).foregroundStyle(.secondary)
                 }
@@ -78,9 +76,9 @@ struct WidgetAppearanceControls: View {
                             Spacer(minLength: 0)
                             Image(systemName: layout == option.layout ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(layout == option.layout ? DockDesign.accent : .secondary).font(.system(size: 15))
-                        }.padding(.vertical, 6).padding(.horizontal, 8).contentShape(Rectangle())
-                            .background(layout == option.layout ? DockDesign.accent.opacity(0.10) : .clear,
-                                        in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+                        }.padding(.vertical, 9).padding(.horizontal, 12).contentShape(Rectangle())
+                            .background(layout == option.layout ? DockDesign.accent.opacity(0.16) : WidgetDesign.inset,
+                                        in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
                     }.buttonStyle(.plain).accessibilityLabel("\(option.title) layout")
                         .accessibilityValue("\(Int(option.width)) points wide")
                         .accessibilityAddTraits(layout == option.layout ? .isSelected : [])
@@ -96,9 +94,9 @@ struct WidgetAppearanceControls: View {
                             } label: {
                                 VStack(spacing: 4) {
                                     WidgetIcon(kind: kind, symbol: kind == "AI Activity" ? (configuration.aiActivityProvider == .codex ? "terminal" : "sparkle") : nil, size: 28, appearance: appearance)
-                                        .frame(width: 44, height: 40)
-                                        .background(configuration.iconAppearance == appearance ? DockDesign.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(configuration.iconAppearance == appearance ? DockDesign.accent.opacity(0.55) : .clear, lineWidth: 1))
+                                        .frame(width: 48, height: 48)
+                                        .background(configuration.iconAppearance == appearance ? DockDesign.accent.opacity(0.16) : DockDesign.fill, in: Circle())
+                                        .overlay(Circle().strokeBorder(configuration.iconAppearance == appearance ? DockDesign.accent.opacity(0.8) : .clear, lineWidth: 2))
                                     Text(appearance.title).font(.system(size: 10)).foregroundStyle(.secondary)
                                 }
                             }.buttonStyle(.plain).accessibilityLabel("\(appearance.title) icon")
@@ -132,10 +130,9 @@ struct WidgetSection<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                .accessibilityAddTraits(.isHeader)
+            IslandLabel(title)
             content
-        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(AppSurface())
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: WidgetStyle.cardRadius, style: .continuous))
     }
 }

@@ -41,25 +41,26 @@ private struct AILimitsCompactView: View {
     @Environment(\.dockWidgetContentWidth) private var width
     @Environment(\.widgetLayout) private var layout
     var body: some View {
-        VStack(alignment: width <= 54 ? .center : .leading, spacing: 3) {
-            if width <= 54 { Text(selectedProvider?.shortName ?? "AI").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) }
-            else { WidgetHeader(kind: "AI Limits", title: selectedProvider?.shortName ?? "AI Limits") }
-            if let provider = selectedProvider, let window = configuration.aiLimitsSnapshot?.reading(for: provider)?.windows.first {
-                MetricText(value: compactPercent(window, mode: configuration.aiLimitsRepresentation), unit: width <= 54 ? "" : configuration.aiLimitsRepresentation == .remaining ? "left" : "used", size: width <= 54 ? 15 : 19)
-                if layout == .standard && width > 54 { Text(window.name).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
-                if let percent = configuration.aiLimitsRepresentation == .remaining ? window.remainingPercent : window.usedPercent {
-                    UsageBar(fraction: Double(percent) / 100, color: isNearLimit(window) ? .orange : .primary)
-                }
-            } else { Text("Set up").font(.system(size: width <= 54 ? 10 : 13, weight: .medium)) }
-        }.padding(.horizontal, width <= 54 ? 5 : 9).frame(width: width, height: 54)
+        face.frame(width: width, height: 54)
             .help("AI Limits · Open to see provider windows")
             .overlay(alignment: .topTrailing) {
                 if let provider = selectedProvider, configuration.aiLimitsSnapshot?.reading(for: provider)?.lastRefreshError != nil {
                     Image(systemName: "exclamationmark.circle.fill").font(.system(size: 9)).foregroundStyle(.orange)
-                        .padding(.top, 7).padding(.trailing, 9)
+                        .padding(.top, 5).padding(.trailing, 5)
                         .help("Stale: refresh failed, last successful reading shown").accessibilityLabel("Stale: refresh failed, last successful reading shown")
                 }
             }
+    }
+    private var face: AILimitsDockFace {
+        let window = selectedProvider.flatMap { configuration.aiLimitsSnapshot?.reading(for: $0)?.windows.first }
+        let remaining = configuration.aiLimitsRepresentation == .remaining
+        let percent: Int? = remaining ? window?.remainingPercent : window?.usedPercent
+        return AILimitsDockFace(provider: selectedProvider?.shortName ?? "AI",
+                                percent: window.map { compactPercent($0, mode: configuration.aiLimitsRepresentation) },
+                                fraction: Double(percent ?? 0) / 100,
+                                caption: remaining ? "left" : "used",
+                                windowName: window?.name,
+                                near: window.map { isNearLimit($0) } ?? false)
     }
 }
 
@@ -91,16 +92,16 @@ private struct AILimitsPopoutView: View {
                                         showsLimitsSetup: true, refresh: { await refresh() })
             }
             HStack(spacing: 8) {
-                Text("Usage windows").font(DockDesign.sectionTitle)
+                IslandLabel("Usage windows")
                 Spacer()
                 if isRefreshing { ProgressView().controlSize(.small) }
                 Button("Refresh") { Task { await refresh() } }.disabled(isRefreshing)
             }
             if visibleReadings.isEmpty {
-                Text(configuration.aiLimitsVisibleProviders.isEmpty
-                     ? "Turn on a provider to show its usage window here."
-                     : "Refreshing provider limits…")
-                    .font(.callout).foregroundStyle(.secondary)
+                WidgetEmptyState(symbol: "gauge.with.dots.needle.33percent",
+                                 title: configuration.aiLimitsVisibleProviders.isEmpty
+                                     ? "Turn on a provider to show its usage window here."
+                                     : "Refreshing provider limits…")
             } else {
                 ForEach(visibleReadings) { reading in providerSection(reading) }
             }
@@ -190,9 +191,9 @@ private struct AILimitsPopoutView: View {
 
     @ViewBuilder
     private func providerSection(_ reading: AIProviderLimitReading) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        IslandCard {
             HStack {
-                Text(reading.provider.title).font(.subheadline.weight(.semibold))
+                Text(reading.provider.title).font(.system(size: 17, weight: .bold, design: .rounded))
                 Spacer()
                 if let plan = reading.plan { Text(plan.capitalized).font(.caption2).foregroundStyle(.secondary) }
                 if reading.lastRefreshError != nil { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Stale: refresh failed, last successful reading shown") }
@@ -240,19 +241,17 @@ private struct AILimitsPopoutView: View {
                     .font(.caption2).foregroundStyle(.tertiary)
             }
         }
-        .widgetInset(padding: 10)
     }
 
     @ViewBuilder
     private func limitWindow(_ window: AILimitWindow, provider: AIProvider) -> some View {
         let percent: Int? = configuration.aiLimitsRepresentation == .remaining ? window.remainingPercent : window.usedPercent
         let visualPercent = percent.map { min(100, max(0, $0)) }
-        VStack(alignment: .leading, spacing: 4) {
+        let tint: Color = isNearLimit(window) ? .orange : .purple
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(window.name).font(.caption.weight(.medium))
+                Text(window.name).font(.system(size: 13, weight: .bold, design: .rounded))
                 Spacer()
-                Text(percent.map { "\($0)%" } ?? "—")
-                    .font(.system(.caption, design: .rounded).weight(.semibold).monospacedDigit())
                 if let reset = window.resetsAt {
                     Text("Resets \(reset.formatted(.relative(presentation: .numeric)))")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -261,23 +260,21 @@ private struct AILimitsPopoutView: View {
             if let percent {
                 switch configuration.aiLimitsLayout {
                 case .numbers:
-                    HStack { Text(configuration.aiLimitsRepresentation.title); Spacer(); Text("\(percent)%").monospacedDigit() }
-                        .font(.caption2).foregroundStyle(.secondary)
+                    IslandHero(value: "\(percent)%", unit: configuration.aiLimitsRepresentation.title, size: 40, color: tint, alignment: .leading)
                 case .bars:
-                    UsageBar(fraction: Double(visualPercent ?? 0) / 100, color: isNearLimit(window) ? .orange : .primary)
+                    HStack(spacing: 10) {
+                        UsageBar(fraction: Double(visualPercent ?? 0) / 100, color: tint, height: 16)
+                        Text("\(percent)%").font(WidgetStyle.numeral(22)).monospacedDigit()
+                    }
                 case .rings:
-                    HStack(spacing: 8) {
-                        ZStack {
-                            Circle().stroke(.quaternary, lineWidth: 4)
-                            Circle().trim(from: 0, to: Double(visualPercent ?? 0) / 100).stroke(isNearLimit(window) ? Color.orange : .primary.opacity(0.7),
-                                                                                   style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                            Text("\(percent)").font(.system(size: 8, weight: .semibold, design: .rounded).monospacedDigit())
-                        }.frame(width: 28, height: 28)
+                    IslandRingHero(fraction: Double(visualPercent ?? 0) / 100, color: tint, size: 150, lineWidth: 14) {
+                        Text("\(percent)%").font(WidgetStyle.numeral(34)).monospacedDigit()
                         Text("\(configuration.aiLimitsRepresentation.title) · \(provider.title)")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                 }
+            } else {
+                Text("—").font(WidgetStyle.value).foregroundStyle(.secondary)
             }
         }
     }
@@ -352,30 +349,43 @@ struct AIActivityCompactView: View {
         return snapshot
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if width > 0 {
-                WidgetHeader(kind: "AI Activity", title: configuration.aiActivityProvider.shortName,
-                             trailing: layout == .compact || width <= 54 ? nil : configuration.aiActivityRange.activityTitle,
-                             symbol: configuration.aiActivityProvider == .codex ? "terminal" : "sparkle")
-            }
-            if layout == .trend && width > 54 {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    MetricText(value: value, unit: snapshot?.available == true ? "tokens" : "", size: 19)
-                    Spacer(minLength: 2)
-                    if let secondary { Text(secondary).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
-                }
-                if let snapshot, snapshot.available, snapshot.points.count > 1 {
-                    MicroSparkline(values: snapshot.points.map { Double($0.totalTokens) }).frame(height: 8)
-                }
-            } else {
-                MetricText(value: value, unit: width > 54 && snapshot?.available == true ? "tokens" : "", size: layout == .compact ? 18 : 19)
-                if layout == .standard && width > 54, let secondary { Text(secondary).font(.system(size: 8)).foregroundStyle(.secondary) }
-            }
-        }.padding(.horizontal, width > 54 ? 9 : 4).frame(maxWidth: .infinity, alignment: .leading).frame(height: 54)
+        face
+            .frame(maxWidth: .infinity).frame(height: 54)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(configuration.aiActivityProvider.title) AI Activity")
             .accessibilityValue(snapshot?.available == true ? snapshot!.tokensText + (secondary.map { ", " + $0 } ?? "") : "No local activity. Open for setup.")
             .help(snapshot.map { "\($0.provider.title) · \($0.tokensText) · \($0.range.activityTitle). Based on available local logs. " + ($0.range == .today ? "Sparkline shows the last 7 days." : "") } ?? "Open to set up local activity")
+    }
+    private var providerSymbol: String { configuration.aiActivityProvider == .codex ? "terminal" : "sparkle" }
+    private var providerName: String { configuration.aiActivityProvider.shortName }
+    @ViewBuilder private var face: some View {
+        if width <= 54 {
+            VStack(spacing: 0) {
+                IslandSymbol(symbol: providerSymbol, color: .purple, size: 12)
+                MetricText(value: value, size: 14)
+                Text(providerName).font(.system(size: 7, weight: .bold, design: .rounded)).foregroundStyle(.secondary).lineLimit(1)
+            }.padding(.horizontal, 3)
+        } else if layout == .trend {
+            HStack(spacing: 9) {
+                stat(caption: secondary ?? providerName, size: 22).frame(width: 76, alignment: .leading)
+                if let snapshot, snapshot.available, snapshot.points.count > 1 {
+                    IslandColumns(values: snapshot.points.map { Double($0.totalTokens) }, color: .purple, count: 14).frame(height: 36)
+                } else { Spacer(minLength: 0) }
+            }.padding(.horizontal, 10)
+        } else if layout == .standard {
+            HStack(spacing: 8) {
+                IslandGlyph(symbol: providerSymbol, color: .purple, size: 34)
+                stat(caption: secondary ?? providerName + " · " + configuration.aiActivityRange.activityTitle, size: 22)
+            }.padding(.horizontal, 7)
+        } else {
+            stat(caption: providerName + " tokens", size: 22).padding(.horizontal, 8)
+        }
+    }
+    private func stat(caption: String, size: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MetricText(value: value, size: size)
+            Text(caption).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(.secondary).lineLimit(1)
+        }
     }
     private var value: String {
         guard let snapshot, snapshot.available else { return snapshot == nil ? "Set up" : "No data" }
@@ -554,32 +564,30 @@ private struct AIActivitySummary: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
     private func metrics(_ s: AIActivitySnapshot) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            metric("Tokens", value: AIActivityFormatting.tokens(s.totals.totalTokens) + (s.partial && !s.estimated ? "+" : ""), primary: true)
-                .help(s.tokensText + ". " + s.sourceDescription)
-            Spacer(minLength: 0)
-            metric("Sessions", value: AIActivityFormatting.tokens(Int64(s.totals.sessions)))
-                .help("Distinct local sessions with activity in \(s.range.activityDescription). Daily counts count each session once per day.")
-            metric("Tool calls", value: AIActivityFormatting.tokens(Int64(s.totals.toolCalls)))
-        }.widgetInset(padding: 14)
-    }
-    private func metric(_ title: String, value: String, primary: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(.system(size: primary ? 30 : 22, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-            Text(title).font(.caption).foregroundStyle(.secondary)
-        }.accessibilityElement(children: .combine)
+        VStack(spacing: 8) {
+            IslandCard(tint: .purple) {
+                IslandHero(value: AIActivityFormatting.tokens(s.totals.totalTokens) + (s.partial && !s.estimated ? "+" : ""),
+                           caption: "Tokens", size: 60)
+            }
+            .help(s.tokensText + ". " + s.sourceDescription)
+            HStack(spacing: 8) {
+                IslandStatTile(title: "Sessions", value: AIActivityFormatting.tokens(Int64(s.totals.sessions)), symbol: "bubble.left.and.bubble.right")
+                    .help("Distinct local sessions with activity in \(s.range.activityDescription). Daily counts count each session once per day.")
+                IslandStatTile(title: "Tool calls", value: AIActivityFormatting.tokens(Int64(s.totals.toolCalls)), symbol: "wrench.and.screwdriver")
+            }
+        }
     }
     private func chart(_ s: AIActivitySnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        IslandCard {
             HStack {
-                Text("Token activity").font(.system(size: 12, weight: .medium))
+                IslandLabel("Token activity")
                 Spacer()
                 Text(range == .today ? "Last 7 days" : range.activityDescription).font(.caption).foregroundStyle(.secondary)
             }
             Chart(s.points) { point in
                 if chartStyle == .bars {
                     BarMark(x: .value("Day", point.date, unit: .day), y: .value("Tokens", point.totalTokens))
-                        .foregroundStyle(Color.accentColor.opacity(0.8)).cornerRadius(3)
+                        .foregroundStyle(Color.purple).cornerRadius(8)
                 } else {
                     AreaMark(x: .value("Day", point.date), y: .value("Tokens", point.totalTokens)).foregroundStyle(Color.accentColor.opacity(0.10)).interpolationMethod(.linear)
                     LineMark(x: .value("Day", point.date), y: .value("Tokens", point.totalTokens)).foregroundStyle(Color.accentColor).lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round)).interpolationMethod(.linear)
@@ -593,13 +601,13 @@ private struct AIActivitySummary: View {
                     AxisValueLabel { if let tokens = value.as(Double.self) { Text(AIActivityFormatting.tokens(Int64(tokens))).font(.system(size: 10)) } }
                 }
             }
-            .frame(height: 136).accessibilityLabel("\(provider.title) token activity by day, \(range == .today ? "last 7 days" : range.activityDescription)")
+            .frame(height: 150).accessibilityLabel("\(provider.title) token activity by day, \(range == .today ? "last 7 days" : range.activityDescription)")
         }
     }
     private var emptyState: some View {
         VStack(spacing: 10) {
-            Image(systemName: failed ? "exclamationmark.circle" : "chart.bar.xaxis").font(.system(size: 30, weight: .light)).foregroundStyle(.tertiary)
-            Text(emptyTitle).font(.system(size: 14, weight: .semibold))
+            IslandGlyph(symbol: failed ? "exclamationmark.circle" : "chart.bar.xaxis", color: .purple, size: 72)
+            Text(emptyTitle).font(.system(size: 17, weight: .bold, design: .rounded))
             Text(emptyDetail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if let account, account.state != .signedIn, [.codex, .claude].contains(provider), !refreshing {
                 Button(provider == .codex ? "Open Codex" : "Open Claude Code", action: recover).controlSize(.small).disabled(!allowsActions)

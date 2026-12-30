@@ -25,8 +25,13 @@ struct WidgetFreshnessView: View {
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
-                        if coordinator.refreshing.contains(query) { ProgressView().controlSize(.mini) }
-                        Text(status(at: context.date)).font(.caption2).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            if coordinator.refreshing.contains(query) { ProgressView().controlSize(.mini) }
+                            else { Circle().fill(coordinator.errors[query] == nil ? Color.green : .orange).frame(width: 6, height: 6).accessibilityHidden(true) }
+                            Text(status(at: context.date)).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(WidgetDesign.inset, in: Capsule())
                         Spacer()
                         if coordinator.errors[query] != nil {
                             Button("Retry", action: refresh).controlSize(.small)

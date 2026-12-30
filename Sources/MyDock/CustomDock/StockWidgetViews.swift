@@ -149,26 +149,23 @@ private struct StockPopoutView: View {
 
     @ViewBuilder private var chartContent: some View {
         if let snapshot, let latest = snapshot.latest {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(latest.close.formatted(.currency(code: snapshot.currency)))
-                        .font(WidgetStyle.hero.monospacedDigit())
-                    if let change = snapshot.change, let percent = snapshot.changePercent {
-                        Text("\(change >= 0 ? "+" : "")\(change.formatted(.number.precision(.fractionLength(2)))) (\(String(format: "%+.2f%%", percent)))")
-                            .font(.caption.weight(.medium)).foregroundStyle(change >= 0 ? .green : .red)
-                    }
+            let visiblePoints = Array(snapshot.points.suffix(configuration.stockRange.pointCount))
+            let rising = (snapshot.change ?? 0) >= 0
+            IslandCard(tint: rising ? .green : .red) {
+                IslandHero(value: latest.close.formatted(.currency(code: snapshot.currency)), size: 46)
+                if let change = snapshot.change, let percent = snapshot.changePercent {
+                    IslandChip(text: "\(change >= 0 ? "+" : "")\(change.formatted(.number.precision(.fractionLength(2)))) (\(String(format: "%+.2f%%", percent)))",
+                               color: change >= 0 ? .green : .red, size: 14)
+                        .frame(maxWidth: .infinity)
                 }
-                let visiblePoints = Array(snapshot.points.suffix(configuration.stockRange.pointCount))
-                MarketSparkline(points: visiblePoints,
-                                color: (snapshot.change ?? 0) >= 0 ? .green : .red,
-                                currency: snapshot.currency)
-                    .frame(height: 100)
+                MarketSparkline(points: visiblePoints, color: rising ? .green : .red, currency: snapshot.currency)
+                    .frame(height: 120)
                 HStack {
                     Text(visiblePoints.first?.date.formatted(date: .abbreviated, time: .omitted) ?? "")
                     Spacer()
                     Text(latest.date.formatted(date: .abbreviated, time: .omitted))
                 }
-                .font(.caption2).foregroundStyle(.tertiary)
+                .font(.caption2).foregroundStyle(.secondary)
                 if configuration.stockShowsVolume {
                     Text("Volume \(latest.volume.formatted())").font(.caption).foregroundStyle(.secondary)
                 }
@@ -176,13 +173,12 @@ private struct StockPopoutView: View {
         } else if isRefreshing {
             ProgressView("Loading market data…").frame(maxWidth: .infinity, minHeight: 100)
         } else {
-            Label("No saved market data", systemImage: "chart.xyaxis.line")
-                .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 100)
+            WidgetEmptyState(symbol: "chart.xyaxis.line", title: "No saved market data", minHeight: 100)
         }
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        IslandCard {
             Picker("Range", selection: rangeBinding) {
                 ForEach(StockChartRange.allCases) { Text($0.title).tag($0) }
             }
@@ -372,11 +368,11 @@ private struct WatchlistPopoutView: View {
                 ForEach(configuration.watchlistStocks) { stock in
                     Button { update { $0.watchlistSelectedSymbol = stock.symbol } } label: {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(stock.symbol).font(.callout.weight(.semibold)).lineLimit(1)
+                            Text(stock.symbol).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
                             Text(stock.displayName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             if let snapshot = stock.snapshot, let latest = snapshot.latest {
                                 Text(latest.close.formatted(.currency(code: snapshot.currency)))
-                                    .font(.caption2.monospacedDigit()).lineLimit(1)
+                                    .font(WidgetStyle.numeral(15).monospacedDigit()).lineLimit(1)
                                 TimelineView(.periodic(from: .now, by: 60)) { context in
                                     Text(WidgetTimingPresentation.readingStatus(fetchedAt: snapshot.fetchedAt, now: context.date, maximumAge: Double(interval) * 120))
                                         .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
@@ -385,10 +381,10 @@ private struct WatchlistPopoutView: View {
                                 Text("No quote").font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                             }
                         }
-                        .frame(width: 112, alignment: .leading)
-                        .padding(.horizontal, 9).padding(.vertical, 7)
+                        .frame(width: 122, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.vertical, 12)
                         .background(configuration.watchlistSelectedSymbol == stock.symbol ? DockDesign.selection : WidgetDesign.inset,
-                                    in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
+                                    in: RoundedRectangle(cornerRadius: WidgetStyle.cardRadius, style: .continuous))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -412,7 +408,7 @@ private struct WatchlistPopoutView: View {
     }
 
     @ViewBuilder private func selectedChart(_ stock: WatchlistStock) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        IslandCard {
             HStack(spacing: 8) {
                 TextField("Display name", text: displayNameBinding(for: stock))
                     .font(.subheadline.weight(.semibold)).textFieldStyle(.plain)
@@ -431,9 +427,9 @@ private struct WatchlistPopoutView: View {
             if let snapshot = stock.snapshot, let latest = snapshot.latest {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(latest.close.formatted(.currency(code: snapshot.currency))).font(.system(size: 22, weight: .medium, design: .rounded).monospacedDigit())
+                        Text(latest.close.formatted(.currency(code: snapshot.currency))).font(WidgetStyle.numeral(36).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5)
                         if let change = snapshot.changePercent {
-                            Text(String(format: "%+.2f%%", change)).font(.caption.weight(.medium)).foregroundStyle(change >= 0 ? .green : .red)
+                            IslandChip(text: String(format: "%+.2f%%", change), color: change >= 0 ? .green : .red, size: 13)
                         }
                         Spacer()
                     }
@@ -441,7 +437,7 @@ private struct WatchlistPopoutView: View {
                     MarketSparkline(points: visiblePoints,
                                     color: (snapshot.change ?? 0) >= 0 ? .green : .red,
                                     currency: snapshot.currency)
-                        .frame(height: 72)
+                        .frame(height: 104)
                     Text("\(visiblePoints.count) trading sessions · \(visiblePoints.first?.date.formatted(date: .abbreviated, time: .omitted) ?? "")–\(latest.date.formatted(date: .abbreviated, time: .omitted))")
                         .font(.caption2).foregroundStyle(.secondary)
                     Text("Change compares the latest two sessions; up to 100 daily closes are available.")
@@ -458,7 +454,7 @@ private struct WatchlistPopoutView: View {
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        IslandCard {
             Picker("Range", selection: Binding(get: { configuration.stockRange }, set: { value in update { $0.stockRange = value } })) {
                 ForEach(StockChartRange.allCases) { Text($0.title).tag($0) }
             }

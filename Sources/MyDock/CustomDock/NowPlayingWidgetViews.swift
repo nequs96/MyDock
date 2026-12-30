@@ -231,43 +231,49 @@ private struct NowPlayingPopoutWidgetView: View {
     }
 
     private func trackDetails(_ snapshot: NowPlayingSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Group {
-                    if let artwork = monitor.artwork[source] {
-                        Image(nsImage: artwork).resizable().scaledToFill()
-                    } else {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(DockDesign.fill)
-                            .overlay(Image(systemName: "music.note").font(.title2).foregroundStyle(.secondary))
-                    }
+        VStack(spacing: 10) {
+            artworkStage
+            VStack(spacing: 2) {
+                Text(snapshot.title).font(.system(size: 20, weight: .bold, design: .rounded)).multilineTextAlignment(.center).lineLimit(2)
+                Text(snapshot.artist).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    .help(snapshot.artist).accessibilityLabel("Artist: \(snapshot.artist)")
+                if layout == .full, !snapshot.album.isEmpty {
+                    Text(snapshot.album).font(.caption).foregroundStyle(.tertiary)
+                        .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .help(snapshot.album).accessibilityLabel("Album: \(snapshot.album)")
                 }
-                .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(snapshot.title).font(.headline).lineLimit(2)
-                    Text(snapshot.artist).font(.callout).foregroundStyle(.secondary)
-                        .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                        .help(snapshot.artist).accessibilityLabel("Artist: \(snapshot.artist)")
-                    if layout == .full, !snapshot.album.isEmpty {
-                        Text(snapshot.album).font(.caption).foregroundStyle(.tertiary)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            .help(snapshot.album).accessibilityLabel("Album: \(snapshot.album)")
-                    }
-                }
-                Spacer(minLength: 0)
             }
+            if layout == .full { progressBlock(snapshot) }
+        }
+        .frame(maxWidth: .infinity)
+    }
 
-            if layout == .full {
-                ProgressView(value: min(snapshot.position, max(snapshot.duration, 1)), total: max(snapshot.duration, 1))
-                HStack {
-                    Text(timeString(snapshot.position))
-                    Spacer()
-                    Text(timeString(snapshot.duration))
-                }
-                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+    private var artworkStage: some View {
+        Group {
+            if let artwork = monitor.artwork[source] {
+                Image(nsImage: artwork).resizable().scaledToFill()
+            } else {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color.pink.opacity(0.16))
+                    .overlay(Image(systemName: "music.note").font(.system(size: 64, weight: .bold)).foregroundStyle(.pink))
             }
         }
-        .widgetInset()
+        .frame(width: 176, height: 176)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private func progressBlock(_ snapshot: NowPlayingSnapshot) -> some View {
+        VStack(spacing: 4) {
+            UsageBar(fraction: min(snapshot.position, max(snapshot.duration, 1)) / max(snapshot.duration, 1), color: .pink, height: 10)
+            HStack {
+                Text(timeString(snapshot.position))
+                Spacer()
+                Text(timeString(snapshot.duration))
+            }
+            .font(.caption.monospacedDigit().weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 4)
     }
 
     private func playbackControls(_ snapshot: NowPlayingSnapshot) -> some View {
@@ -286,7 +292,7 @@ private struct NowPlayingPopoutWidgetView: View {
             }
             Button { perform(.togglePlayback) } label: {
                 Image(systemName: snapshot.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title2).frame(width: 38, height: 34)
+                    .font(.system(size: 24, weight: .bold)).frame(width: 56, height: 44)
             }
             .buttonStyle(DockButtonStyle(primary: true)).help(snapshot.isPlaying ? "Pause" : "Play")
             .accessibilityLabel(snapshot.isPlaying ? "Pause" : "Play")

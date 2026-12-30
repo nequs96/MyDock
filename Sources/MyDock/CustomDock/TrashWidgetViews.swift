@@ -15,27 +15,7 @@ private struct TrashCompactWidgetView: View {
     @Environment(\.dockWidgetContentWidth) private var width
 
     var body: some View {
-        let label = status.errorMessage != nil ? "Unavailable" : status.itemCount == 0 ? "Empty" : "\(status.itemCount)"
-        Group {
-            if width > 54 {
-                HStack(spacing: 7) {
-                    Image(systemName: status.errorMessage != nil ? "exclamationmark.triangle" : status.itemCount == 0 ? "trash" : "trash.fill")
-                        .font(.system(size: 21, weight: .regular))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Trash").font(.system(size: 10, weight: .medium))
-                        Text(label).font(.system(size: 9, weight: .medium, design: .rounded).monospacedDigit()).foregroundStyle(.secondary)
-                    }.lineLimit(1).minimumScaleFactor(0.7)
-                }
-            } else {
-                VStack(spacing: 2) {
-                    Image(systemName: status.errorMessage != nil ? "exclamationmark.triangle" : status.itemCount == 0 ? "trash" : "trash.fill")
-                        .font(.system(size: 23, weight: .regular))
-                    Text(label)
-                        .font(.system(size: 8, weight: .medium, design: .rounded).monospacedDigit())
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                }
-            }
-        }
+        TrashDockFace(count: status.itemCount, unavailable: status.errorMessage != nil)
         .frame(width: width, height: 54)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Trash")
@@ -51,29 +31,15 @@ private struct TrashPopoutWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Image(systemName: status.errorMessage != nil ? "exclamationmark.triangle" : status.itemCount == 0 ? "trash" : "trash.fill")
-                    .font(.system(size: 28, weight: .light)).foregroundStyle(status.errorMessage != nil ? Color.orange : .secondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(status.errorMessage != nil ? "Trash Unavailable" : status.itemCount == 0 ? "Home Trash is Empty" : "\(status.itemCount) Items")
-                        .font(WidgetStyle.value)
-                    Text(TrashCopy.countScope)
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
+            trashHero
 
             if let errorMessage = status.errorMessage {
                 WidgetNotice(message: errorMessage)
             }
 
-            HStack {
+            IslandActionRow {
                 Button("Open Trash", action: TrashActions.openTrash)
-                    .buttonStyle(DockButtonStyle())
-                Spacer()
                 Button("Empty Trash…", role: .destructive) { confirmingEmpty = true }
-                    .buttonStyle(DockButtonStyle())
                     .help(TrashCopy.emptyHelp)
                     .disabled(status.itemCount == 0 || status.errorMessage != nil)
             }
@@ -90,6 +56,18 @@ private struct TrashPopoutWidgetView: View {
         .alert("Trash", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
             Button("OK", role: .cancel) { actionError = nil }
         } message: { Text(actionError ?? "") }
+    }
+
+    private var trashHero: some View {
+        VStack(spacing: 8) {
+            IslandGlyph(symbol: status.errorMessage != nil ? "exclamationmark.triangle" : status.itemCount == 0 ? "trash" : "trash.fill",
+                        color: status.errorMessage != nil ? .orange : status.itemCount == 0 ? .secondary : .primary, size: 110)
+            Text(status.errorMessage != nil ? "Trash Unavailable" : status.itemCount == 0 ? "Home Trash is Empty" : "\(status.itemCount) Items")
+                .font(WidgetStyle.numeral(28)).multilineTextAlignment(.center)
+            Text(TrashCopy.countScope)
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func emptyTrash() {

@@ -19,14 +19,7 @@ private struct AirDropCompactTile: View {
 
     var body: some View {
         ZStack {
-            HStack(spacing: 7) {
-                Image(systemName: WidgetRegistry.airDropSymbol)
-                    .font(.system(size: width > 54 ? 21 : 25, weight: .regular))
-                    .foregroundStyle(.primary)
-                if width > 54 {
-                    Text("AirDrop").font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
-                }
-            }
+            AirDropDockFace()
 
             AirDropTileAnchor { anchorView = $0 }
                 .allowsHitTesting(false)
@@ -155,23 +148,23 @@ private struct AirDropPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Share with AirDrop").font(DockDesign.sectionTitle)
+            Text("Share with AirDrop").font(.system(size: 17, weight: .bold, design: .rounded))
             Text("Choose files, drop them here, or add a web link. MyDock passes the selected items to the macOS sharing picker.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
             ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isDropTargeted ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.07))
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(isDropTargeted ? Color.accentColor : Color.secondary.opacity(0.28), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
-                VStack(spacing: 6) {
-                    Image(systemName: "arrow.down.doc").font(.title2).foregroundStyle(.secondary)
+                Circle().fill(isDropTargeted ? Color.accentColor.opacity(0.2) : Color.blue.opacity(0.08))
+                Circle().strokeBorder(isDropTargeted ? Color.accentColor : Color.blue.opacity(0.35), style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+                Circle().stroke(Color.blue.opacity(0.2), lineWidth: 2).frame(width: 130, height: 130)
+                VStack(spacing: 8) {
+                    Image(systemName: WidgetRegistry.airDropSymbol).font(.system(size: 36, weight: .bold)).foregroundStyle(.blue)
                     Text(isDropTargeted ? "Drop to add items" : "Drop files or links here")
-                        .font(.callout.weight(.medium))
-                }
+                        .font(.system(size: 13, weight: .bold, design: .rounded)).multilineTextAlignment(.center)
+                }.frame(width: 140)
                 AirDropDropTarget(isTargeted: $isDropTargeted, onDrop: addURLs)
             }
-            .frame(height: 96)
+            .frame(width: 196, height: 196)
+            .frame(maxWidth: .infinity)
 
             HStack(spacing: 8) {
                 Button("Choose Files…", action: chooseFiles)

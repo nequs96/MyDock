@@ -121,39 +121,17 @@ struct WidgetPopout: View {
         store.presentationItem(store.state.profiles.first { $0.id == profileID }?.items.first { $0.id == item.id } ?? item)
     }
 
+    private var kindName: String { item.widgetKind ?? item.title }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if showsHeader {
-                HStack(spacing: 12) {
-                    WidgetEmblem(kind: item.widgetKind ?? item.title, size: 30)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.displayName).font(DockDesign.headerTitle).lineLimit(2)
-                        Text((WidgetRegistry.all.first { $0.name == item.widgetKind }?.category.rawValue ?? "Dock") + " widget").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 4)
-                    if showsCustomize {
-                        Button { showsAppearance.toggle() } label: { Image(systemName: "slider.horizontal.3") }
-                            .buttonStyle(DockButtonStyle(icon: true))
-                            .help("Customize this widget").accessibilityLabel("Customize this widget")
-                            .accessibilityValue(showsAppearance ? "Expanded" : "Collapsed")
-                    }
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                        .buttonStyle(DockButtonStyle(icon: true)).accessibilityLabel("Close widget")
-                }
-                Divider()
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            if showsHeader { header }
             if showsAppearance {
-                WidgetAppearanceControls(store: store, item: currentItem, profileID: profileID)
-                Divider()
+                IslandCard(title: "Customize") {
+                    WidgetAppearanceControls(store: store, item: currentItem, profileID: profileID)
+                }
             }
-            if store.hasUnpersistedChanges || store.persistenceError != nil {
-                HStack(alignment: .top, spacing: 10) {
-                    WidgetNotice(message: store.persistenceError ?? "Changes are waiting to be saved.", symbol: "exclamationmark.triangle.fill")
-                    Spacer(minLength: 4)
-                    Button("Retry Save") { store.commit() }
-                        .controlSize(.small).disabled(!store.canRetryPersistence || !store.hasUnpersistedChanges)
-                }.widgetInset(padding: 10)
-            }
+            if store.hasUnpersistedChanges || store.persistenceError != nil { saveBanner }
             WidgetProviderRegistry.provider(for: currentItem.widgetKind)
                 .popoutView(store: store, item: currentItem, profileID: profileID)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -169,6 +147,34 @@ struct WidgetPopout: View {
         .frame(width: 420, alignment: .leading)
         .onExitCommand { dismiss() }
     }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            WidgetEmblem(kind: kindName, size: 44)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.displayName).font(.system(size: 20, weight: .bold, design: .rounded)).lineLimit(2)
+                Text((WidgetRegistry.all.first { $0.name == item.widgetKind }?.category.rawValue ?? "Dock") + " widget")
+                    .font(.system(size: 12, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            if showsCustomize {
+                Button { showsAppearance.toggle() } label: { Image(systemName: "slider.horizontal.3") }
+                    .buttonStyle(DockButtonStyle(icon: true))
+                    .help("Customize this widget").accessibilityLabel("Customize this widget")
+                    .accessibilityValue(showsAppearance ? "Expanded" : "Collapsed")
+            }
+            Button { dismiss() } label: { Image(systemName: "xmark") }
+                .buttonStyle(DockButtonStyle(icon: true)).accessibilityLabel("Close widget")
+        }
+    }
+
+    private var saveBanner: some View {
+        HStack(alignment: .center, spacing: 10) {
+            WidgetNotice(message: store.persistenceError ?? "Changes are waiting to be saved.", symbol: "exclamationmark.triangle.fill")
+            Button("Retry Save") { store.commit() }
+                .controlSize(.small).disabled(!store.canRetryPersistence || !store.hasUnpersistedChanges)
+        }
+    }
 }
 
 private struct ClockWidgetProvider: DockWidgetProvider {
@@ -177,13 +183,21 @@ private struct ClockWidgetProvider: DockWidgetProvider {
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(TimelineView(.periodic(from: .now, by: 1)) { context in
-            VStack(alignment: .leading, spacing: 4) {
-                Text(LocalClockFormatter.time(for: context.date))
-                    .font(WidgetStyle.hero.monospacedDigit())
-                Text(LocalClockFormatter.date(for: context.date)).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        })
+        AnyView(ClockPopoutView())
+    }
+}
+
+private struct ClockPopoutView: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            VStack(spacing: 14) {
+                IslandRingHero(fraction: Double(Calendar.current.component(.second, from: context.date)) / 60, color: .orange, size: 230, lineWidth: 10) {
+                    Text(LocalClockFormatter.time(for: context.date))
+                        .font(WidgetStyle.numeral(54)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                }
+                IslandChip(text: LocalClockFormatter.date(for: context.date), color: .primary, size: 14)
+            }.frame(maxWidth: .infinity)
+        }
     }
 }
 
@@ -291,25 +305,33 @@ private struct ShortcutsPopoutView: View {
     private var selectedName: String { item.widgetConfiguration?.selectedShortcutName ?? "" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("Shortcut", selection: Binding(get: { selectedName }, set: { name in
-                store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.selectedShortcutName = name }
-            })) {
-                Text("Choose a shortcut").tag("")
-                if !selectedName.isEmpty && !shortcutNames.contains(selectedName) {
-                    Text("\(selectedName) (not found)").tag(selectedName)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(spacing: 8) {
+                IslandGlyph(symbol: "bolt.fill", color: .purple, size: 84)
+                Text(selectedName.isEmpty ? "No shortcut chosen" : selectedName)
+                    .font(.system(size: 22, weight: .bold, design: .rounded)).multilineTextAlignment(.center).lineLimit(2)
+            }.frame(maxWidth: .infinity)
+
+            IslandCard {
+                Picker("Shortcut", selection: Binding(get: { selectedName }, set: { name in
+                    store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.selectedShortcutName = name }
+                })) {
+                    Text("Choose a shortcut").tag("")
+                    if !selectedName.isEmpty && !shortcutNames.contains(selectedName) {
+                        Text("\(selectedName) (not found)").tag(selectedName)
+                    }
+                    ForEach(shortcutNames, id: \.self) { name in Text(name).tag(name) }
                 }
-                ForEach(shortcutNames, id: \.self) { name in Text(name).tag(name) }
             }
 
-            HStack {
+            IslandActionRow {
                 if runner.isRunning(selectedName) {
                     Button("Cancel Run") { runner.cancel(selectedName) }
-                        .buttonStyle(DockButtonStyle(primary: true))
+                        .buttonStyle(IslandButtonStyle(primary: true))
                         .disabled(runner.statusByShortcut[selectedName] == ShortcutRunMessages.cancelling())
                 } else {
                     Button("Run Shortcut", action: runShortcut)
-                        .buttonStyle(DockButtonStyle(primary: true)).disabled(selectedName.isEmpty)
+                        .buttonStyle(IslandButtonStyle(primary: true)).disabled(selectedName.isEmpty)
                 }
                 Button("Refresh", action: refreshCatalog).disabled(isRefreshing)
                 Button("Open Shortcuts") { runner.openShortcutsApp() }
@@ -359,23 +381,23 @@ struct AppFolderCompactView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(appFolderTint(configuration.appFolderColor).opacity(0.18))
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(appFolderTint(configuration.appFolderColor).opacity(0.22))
             if !configuration.appFolderLetter.isEmpty {
                 Text(configuration.appFolderLetter)
-                    .font(.system(size: 23, weight: .bold, design: .rounded))
+                    .font(.system(size: 22, weight: .heavy, design: .rounded))
                     .foregroundStyle(appFolderTint(configuration.appFolderColor))
                     .lineLimit(1).minimumScaleFactor(0.6)
             } else if configuration.appFolderApplications.isEmpty {
-                Image(systemName: "square.grid.2x2.fill").font(.system(size: 24)).foregroundStyle(appFolderTint(configuration.appFolderColor))
+                Image(systemName: "square.grid.2x2.fill").font(.system(size: 22, weight: .bold)).foregroundStyle(appFolderTint(configuration.appFolderColor))
             } else {
-                LazyVGrid(columns: [GridItem(.fixed(17)), GridItem(.fixed(17))], spacing: 2) {
+                LazyVGrid(columns: [GridItem(.fixed(18)), GridItem(.fixed(18))], spacing: 2) {
                     ForEach(configuration.appFolderApplications.prefix(4)) { application in
                         Image(nsImage: AppLauncher.fileIcon(at: application.url))
-                            .resizable().scaledToFit().frame(width: 17, height: 17)
+                            .resizable().scaledToFit().frame(width: 18, height: 18)
                     }
                 }
-                .padding(4)
+                .padding(3)
             }
         }
         .frame(width: 46, height: 46)
@@ -402,80 +424,99 @@ private struct AppFolderPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Folder name", text: Binding(get: { configuration.appFolderName }, set: { name in
-                store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.appFolderName = name }
-            }))
-            .font(.headline).textFieldStyle(DockTextFieldStyle())
-            TextField("Icon letters (optional)", text: Binding(get: { configuration.appFolderLetter }, set: { value in
-                let letters = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2)).uppercased()
-                store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.appFolderLetter = letters }
-            }))
-            .textFieldStyle(DockTextFieldStyle())
-            HStack(spacing: 7) {
-                ForEach(DockProfileColor.allCases) { color in
-                    Button { store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.appFolderColor = color.rawValue } } label: {
-                        Circle().fill(appFolderTint(color.rawValue)).frame(width: 18, height: 18)
-                            .overlay(Circle().stroke(configuration.appFolderColor == color.rawValue ? Color.primary : Color.clear, lineWidth: 2))
-                    }
-                    .buttonStyle(.plain).help(color.title).accessibilityLabel("\(color.title) folder colour")
-                    .accessibilityAddTraits(configuration.appFolderColor == color.rawValue ? .isSelected : [])
-                }
-                Spacer()
-                Button(reordering ? "Done" : "Reorder") { reordering.toggle() }
-                Button("Add Apps…", action: pickApplications).buttonStyle(DockButtonStyle(primary: true))
-            }
-
+            settingsCard
             if applications.isEmpty {
                 WidgetEmptyState(symbol: "square.grid.2x2", title: "No apps yet", detail: "Add applications to this folder.")
                     .frame(maxHeight: .infinity)
             } else {
                 DockScrollView {
-                    LazyVStack(spacing: 3) {
+                    LazyVStack(spacing: 6) {
                         ForEach(Array(applications.enumerated()), id: \.element.id) { index, application in
-                            HStack(spacing: 8) {
-                                Button { NSWorkspace.shared.open(application.url) } label: {
-                                    HStack(spacing: 8) {
-                                        Image(nsImage: AppLauncher.fileIcon(at: application.url))
-                                            .resizable().scaledToFit().frame(width: 26, height: 26)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(application.name).lineLimit(1)
-                                            Text(InstalledApplicationIdentity.normalizedURL(application.url).deletingLastPathComponent().path)
-                                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                                        }
-                                        if !application.hasExistingBundlePath {
-                                            Label("Missing", systemImage: "exclamationmark.triangle.fill")
-                                                .font(.caption2).foregroundStyle(.orange)
-                                        }
-                                        Spacer()
-                                    }
-                                }
-                                .buttonStyle(.plain).disabled(!application.hasExistingBundlePath)
-                                .help(InstalledApplicationIdentity.normalizedURL(application.url).path)
-                                .accessibilityLabel("Open \(application.name), selected copy at \(InstalledApplicationIdentity.normalizedURL(application.url).path)")
-                                if !application.hasExistingBundlePath {
-                                    Button("Replace…") { replaceApplication(application) }
-                                        .font(.caption).help("Choose the application's new location")
-                                }
-                                if reordering {
-                                    Button { moveApplication(at: index, by: -1) } label: { Image(systemName: "arrow.up") }
-                                        .disabled(index == 0).buttonStyle(WidgetRowButtonStyle())
-                                        .help("Move \(application.name) up").accessibilityLabel("Move \(application.name) up")
-                                    Button { moveApplication(at: index, by: 1) } label: { Image(systemName: "arrow.down") }
-                                        .disabled(index == applications.count - 1).buttonStyle(WidgetRowButtonStyle())
-                                        .help("Move \(application.name) down").accessibilityLabel("Move \(application.name) down")
-                                }
-                                Button(role: .destructive) { removeApplication(application) } label: { Image(systemName: "minus.circle") }
-                                    .buttonStyle(WidgetRowButtonStyle()).help("Remove from App Folder").accessibilityLabel("Remove \(application.name) from App Folder")
-                            }
-                            .widgetInset(padding: 7)
+                            applicationRow(index: index, application: application)
                         }
                     }
                 }
                 .scrollIndicators(.hidden)
             }
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
+            IslandActionRow {
+                Button(reordering ? "Done" : "Reorder") { reordering.toggle() }
+                Button("Add Apps…", action: pickApplications).buttonStyle(IslandButtonStyle(primary: true))
+            }
         }
-        .frame(width: 390, height: 340)
+        .frame(width: 390, height: 430)
+    }
+
+    private var settingsCard: some View {
+        IslandCard {
+            HStack(spacing: 12) {
+                AppFolderCompactView(item: item).scaleEffect(1.2).frame(width: 56, height: 56)
+                VStack(spacing: 6) {
+                    TextField("Folder name", text: Binding(get: { configuration.appFolderName }, set: { name in
+                        store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.appFolderName = name }
+                    }))
+                    .font(.headline).textFieldStyle(DockTextFieldStyle())
+                    TextField("Icon letters (optional)", text: Binding(get: { configuration.appFolderLetter }, set: { value in
+                        let letters = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2)).uppercased()
+                        store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.appFolderLetter = letters }
+                    }))
+                    .textFieldStyle(DockTextFieldStyle())
+                }
+            }
+            colorRow
+        }
+    }
+
+    private var colorRow: some View {
+        HStack(spacing: 10) {
+            ForEach(DockProfileColor.allCases) { color in
+                Button { store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.appFolderColor = color.rawValue } } label: {
+                    Circle().fill(appFolderTint(color.rawValue)).frame(width: 26, height: 26)
+                        .overlay(Circle().stroke(configuration.appFolderColor == color.rawValue ? Color.primary : Color.clear, lineWidth: 3))
+                }
+                .buttonStyle(.plain).help(color.title).accessibilityLabel("\(color.title) folder colour")
+                .accessibilityAddTraits(configuration.appFolderColor == color.rawValue ? .isSelected : [])
+            }
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func applicationRow(index: Int, application: AppFolderApplication) -> some View {
+        HStack(spacing: 8) {
+            Button { NSWorkspace.shared.open(application.url) } label: {
+                HStack(spacing: 10) {
+                    Image(nsImage: AppLauncher.fileIcon(at: application.url))
+                        .resizable().scaledToFit().frame(width: 34, height: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(application.name).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1)
+                        Text(InstalledApplicationIdentity.normalizedURL(application.url).deletingLastPathComponent().path)
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                    if !application.hasExistingBundlePath {
+                        Label("Missing", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption2).foregroundStyle(.orange)
+                    }
+                    Spacer()
+                }
+            }
+            .buttonStyle(.plain).disabled(!application.hasExistingBundlePath)
+            .help(InstalledApplicationIdentity.normalizedURL(application.url).path)
+            .accessibilityLabel("Open \(application.name), selected copy at \(InstalledApplicationIdentity.normalizedURL(application.url).path)")
+            if !application.hasExistingBundlePath {
+                Button("Replace…") { replaceApplication(application) }
+                    .font(.caption).help("Choose the application's new location")
+            }
+            if reordering {
+                Button { moveApplication(at: index, by: -1) } label: { Image(systemName: "arrow.up") }
+                    .disabled(index == 0).buttonStyle(WidgetRowButtonStyle())
+                    .help("Move \(application.name) up").accessibilityLabel("Move \(application.name) up")
+                Button { moveApplication(at: index, by: 1) } label: { Image(systemName: "arrow.down") }
+                    .disabled(index == applications.count - 1).buttonStyle(WidgetRowButtonStyle())
+                    .help("Move \(application.name) down").accessibilityLabel("Move \(application.name) down")
+            }
+            Button(role: .destructive) { removeApplication(application) } label: { Image(systemName: "minus.circle") }
+                .buttonStyle(WidgetRowButtonStyle()).help("Remove from App Folder").accessibilityLabel("Remove \(application.name) from App Folder")
+        }
+        .widgetInset(padding: 9)
     }
 
     private func pickApplications() {
@@ -542,7 +583,7 @@ private func appFolderTint(_ name: String) -> Color {
 
 private struct StickyNoteWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(Image(systemName: "note.text").font(.system(size: 28)).foregroundStyle(.primary))
+        AnyView(IslandGlyph(symbol: "note.text", color: .yellow, size: 40))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
@@ -556,17 +597,13 @@ private struct PlaceholderWidgetProvider: DockWidgetProvider {
     private var definition: WidgetDefinition? { WidgetRegistry.all.first(where: { $0.name == kind }) }
 
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(Image(systemName: definition?.symbol ?? "square.grid.2x2").font(.system(size: 30)))
+        AnyView(IslandGlyph(symbol: definition?.symbol ?? "square.grid.2x2", color: .secondary, size: 44))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(VStack(alignment: .leading, spacing: 8) {
-            Text("\(kind) is unavailable in this version of MyDock.")
-                .font(.callout)
-            if let description = definition?.description {
-                Text(description).font(.caption).foregroundStyle(.secondary)
-            }
-        })
+        AnyView(WidgetEmptyState(symbol: definition?.symbol ?? "square.grid.2x2",
+                                 title: "\(kind) is unavailable in this version of MyDock.",
+                                 detail: definition?.description))
     }
 }
 
@@ -589,49 +626,54 @@ private struct WorldClockPopoutView: View {
     private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
     private var timeZone: TimeZone { TimeZone(identifier: configuration.worldClockTimeZoneID) ?? .current }
 
+    private var primaryCityName: String {
+        WorldClockCityCatalog.all.first(where: { $0.id == configuration.worldClockTimeZoneID })?.name ?? configuration.worldClockTimeZoneID
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(formattedTime(context.date, timeZone: timeZone))
-                        .font(WidgetStyle.hero.monospacedDigit())
-                    Text(formattedDate(context.date, timeZone: timeZone))
-                        .foregroundStyle(.secondary)
-                    Text(WidgetTimingPresentation.dayRelation(offset: WorldClockCityCatalog.dayOffset(from: .current, to: timeZone, at: context.date), reference: "this Mac"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Divider()
-            HStack {
-                Text("Primary city · shown in Dock").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Text(WorldClockCityCatalog.all.first(where: { $0.id == configuration.worldClockTimeZoneID })?.name ?? configuration.worldClockTimeZoneID)
-                    .font(.subheadline.weight(.medium))
-            }
-            TextField("Search cities or time zones", text: $citySearch)
-                .textFieldStyle(DockTextFieldStyle())
-            if citySearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text("Search by city or time zone, then set it as primary or add it to the list.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                DockScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(WorldClockCityCatalog.matches(citySearch)) { city in
-                            cityResult(city)
-                        }
-                    }
-                }
-                .frame(maxHeight: 150)
-                if WorldClockCityCatalog.matches(citySearch).isEmpty {
-                    Text("No matching city or time zone.").font(.caption).foregroundStyle(.secondary)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            primaryHero
+            IslandCard {
+                TextField("Search cities or time zones", text: $citySearch)
+                    .textFieldStyle(DockTextFieldStyle())
+                searchResults
             }
             if !configuration.worldClockAdditionalTimeZoneIDs.isEmpty {
-                Text("Additional cities · dates relative to the primary city")
-                    .font(.caption).foregroundStyle(.secondary)
+                IslandLabel("Additional cities · dates relative to the primary city")
             }
             ForEach(configuration.worldClockAdditionalTimeZoneIDs, id: \.self) { id in
                 timeZoneRow(id)
+            }
+        }
+    }
+
+    private var primaryHero: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            IslandCard(tint: .blue) {
+                IslandHero(value: formattedTime(context.date, timeZone: timeZone), size: 58)
+                Text(primaryCityName).font(.system(size: 18, weight: .bold, design: .rounded)).frame(maxWidth: .infinity)
+                Text(formattedDate(context.date, timeZone: timeZone)).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                Text("Primary city · shown in Dock · " + WidgetTimingPresentation.dayRelation(offset: WorldClockCityCatalog.dayOffset(from: .current, to: timeZone, at: context.date), reference: "this Mac"))
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder private var searchResults: some View {
+        if citySearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Text("Search by city or time zone, then set it as primary or add it to the list.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            DockScrollView {
+                LazyVStack(spacing: 4) {
+                    ForEach(WorldClockCityCatalog.matches(citySearch)) { city in
+                        cityResult(city)
+                    }
+                }
+            }
+            .frame(maxHeight: 150)
+            if WorldClockCityCatalog.matches(citySearch).isEmpty {
+                Text("No matching city or time zone.").font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -664,13 +706,13 @@ private struct WorldClockPopoutView: View {
     @ViewBuilder private func timeZoneRow(_ id: String) -> some View {
         let zone = WorldClockCityOption(id: id, name: id).timeZone
         let cityName = WorldClockCityCatalog.all.first(where: { $0.id == id })?.name ?? id
-        HStack(alignment: .top) {
+        HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(cityName)
-                    .font(.subheadline.weight(.medium))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    HStack(spacing: 6) {
-                        Text(formattedTime(context.date, timeZone: zone)).monospacedDigit()
+                    HStack(spacing: 8) {
+                        Text(formattedTime(context.date, timeZone: zone)).font(WidgetStyle.numeral(24)).monospacedDigit()
                         Text(formattedDate(context.date, timeZone: zone)).foregroundStyle(.secondary)
                         let offset = WorldClockCityCatalog.dayOffset(from: timeZone, to: zone, at: context.date)
                         if offset != 0 {
@@ -690,7 +732,7 @@ private struct WorldClockPopoutView: View {
             }
             .buttonStyle(WidgetRowButtonStyle()).help("Remove city").accessibilityLabel("Remove \(cityName)")
         }
-        .padding(.vertical, 2)
+        .widgetInset(padding: 12)
     }
 
     private func setPrimaryCity(_ id: String) {
@@ -715,29 +757,35 @@ private struct StopwatchPopoutView: View {
     private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
 
     var body: some View {
-        VStack(spacing: 14) {
-            Group {
-                if configuration.stopwatchStartedAt != nil {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text(stopwatchText(configuration.stopwatchElapsed(at: context.date)))
-                    }
-                } else {
-                    Text(stopwatchText(configuration.stopwatchElapsed()))
+        VStack(spacing: 16) {
+            if configuration.stopwatchStartedAt != nil {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    ring(configuration.stopwatchElapsed(at: context.date))
                 }
+            } else {
+                ring(configuration.stopwatchElapsed())
             }
-            .font(WidgetStyle.hero.monospacedDigit())
-            HStack {
+            IslandActionRow {
+                Button("Reset") { store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.resetStopwatch() } }
                 Button(configuration.stopwatchStartedAt == nil ? "Start" : "Pause") {
                     store.updateWidgetConfiguration(itemID: item.id, in: profileID) { value in
                         if value.stopwatchStartedAt == nil { value.startStopwatch() }
                         else { value.pauseStopwatch() }
                     }
                 }
-                .buttonStyle(DockButtonStyle(primary: true))
-                Button("Reset") { store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.resetStopwatch() } }
+                .buttonStyle(IslandButtonStyle(primary: true))
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func ring(_ elapsed: TimeInterval) -> some View {
+        let fraction = elapsed.isFinite ? elapsed.truncatingRemainder(dividingBy: 60) / 60 : 0
+        return IslandRingHero(fraction: fraction, color: .green, size: 230) {
+            Text(stopwatchText(elapsed)).font(WidgetStyle.numeral(48)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+            Text(configuration.stopwatchStartedAt == nil ? "Paused" : "Running")
+                .font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -752,10 +800,7 @@ private struct CountdownPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            CountdownValueText(configuration: configuration)
-                .font(WidgetStyle.hero.monospacedDigit())
-                .lineLimit(1).minimumScaleFactor(0.65)
-                .frame(maxWidth: .infinity, alignment: .center)
+            countdownRing
             Picker("Count down to", selection: modeBinding) {
                 ForEach(CountdownMode.allCases) { mode in
                     Text(mode.title).tag(mode)
@@ -784,9 +829,30 @@ private struct CountdownPopoutView: View {
         }
     }
 
+    private var countdownRing: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            IslandRingHero(fraction: ringFraction(at: context.date), color: .purple, size: 230) {
+                CountdownValueText(configuration: configuration)
+                    .font(WidgetStyle.numeral(44)).monospacedDigit()
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2).minimumScaleFactor(0.4)
+            }
+        }
+    }
+
+    private func ringFraction(at date: Date) -> Double {
+        guard configuration.countdownMode == .duration else { return configuration.countdownTargetDate == nil ? 0 : 1 }
+        return configuration.countdownRemaining(at: date) / Double(max(1, configuration.countdownDurationSeconds))
+    }
+
     private var durationControls: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
+            IslandActionRow {
+                Button("Reset") {
+                    CountdownNotificationService.cancel(itemID: item.id)
+                    notificationMessage = nil
+                    store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.resetCountdown() }
+                }
                 Button(configuration.countdownStartedAt == nil ? "Start" : "Pause") {
                     var fireDate: Date?
                     var expectedStart: Date?
@@ -829,23 +895,21 @@ private struct CountdownPopoutView: View {
                     }
                 }
                 .disabled(configuration.countdownStartedAt != nil && configuration.countdownRemaining() <= 0)
-                Button("Reset") {
-                    CountdownNotificationService.cancel(itemID: item.id)
-                    notificationMessage = nil
-                    store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.resetCountdown() }
+                .buttonStyle(IslandButtonStyle(primary: true))
+            }
+            IslandCard {
+                Stepper(value: durationBinding, in: 60...86_400, step: 60) {
+                    Text("Duration: \(configuration.countdownDurationSeconds / 60) min").font(.system(size: 14, weight: .bold, design: .rounded))
                 }
+                .disabled(configuration.countdownStartedAt != nil)
             }
-            Stepper(value: durationBinding, in: 60...86_400, step: 60) {
-                Text("Duration: \(configuration.countdownDurationSeconds / 60) min").font(.caption)
-            }
-            .disabled(configuration.countdownStartedAt != nil)
         }
     }
 
     private var targetDateControls: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        IslandCard {
             DatePicker("Target", selection: $targetDraft, displayedComponents: [.date, .hourAndMinute])
-            HStack {
+            IslandActionRow {
                 Button(configuration.countdownTargetDate == nil ? "Set Target" : "Update Target") {
                     setTargetDate()
                 }
@@ -976,18 +1040,19 @@ private struct TimeProgressPopoutView: View {
     private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                let progress = TimeProgressCalculator.fraction(for: configuration.timeProgressPeriod, at: context.date)
+                IslandRingHero(fraction: progress, color: .orange, size: 210) {
+                    Text("\(Int(progress * 100))%").font(WidgetStyle.numeral(54)).monospacedDigit()
+                    Text("Through this \(configuration.timeProgressPeriod.rawValue)").font(.caption).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }.accessibilityElement(children: .combine)
+            }
             Picker("Period", selection: periodBinding) {
                 ForEach(TimeProgressPeriod.allCases) { period in Text(period.title).tag(period) }
             }
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                let progress = TimeProgressCalculator.fraction(for: configuration.timeProgressPeriod, at: context.date)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("\(Int(progress * 100))%").font(WidgetStyle.hero.monospacedDigit())
-                    UsageBar(fraction: progress)
-                    Text("Through this \(configuration.timeProgressPeriod.rawValue)").font(.caption).foregroundStyle(.secondary)
-                }.accessibilityElement(children: .combine)
-            }
+            .pickerStyle(.segmented)
         }
     }
 
@@ -1033,50 +1098,76 @@ private struct HydrationPopoutView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Today: \(todayEntries.count) \(todayEntries.count == 1 ? "drink" : "drinks")").font(WidgetStyle.value)
-                Text(configuration.hydrationVolumeSummary(at: currentDay)).font(.callout).foregroundStyle(.secondary)
-            }
-            HStack {
-                Button("I drank water") { drinkAndRestartReminder() }
-                    .buttonStyle(DockButtonStyle(primary: true))
-                    .help("Log a drink when history is enabled and restart the water reminder.")
+        VStack(alignment: .leading, spacing: 14) {
+            waterHero
+            IslandActionRow {
                 Button("Log water") { log(amount: configuration.hydrationDefaultAmountML) }
                     .disabled(!configuration.hydrationSaveHistory)
                     .help("Record the configured amount without changing the reminder timer.")
+                Button("I drank water") { drinkAndRestartReminder() }
+                    .buttonStyle(IslandButtonStyle(primary: true))
+                    .help("Log a drink when history is enabled and restart the water reminder.")
             }
-            WidgetSection(title: "Settings") {
-                Toggle("Save drink history", isOn: binding(\.hydrationSaveHistory))
-                Toggle("Track drink amounts", isOn: binding(\.hydrationTrackAmounts))
-                Toggle("Water reminders", isOn: Binding(get: { configuration.hydrationRemindersEnabled }, set: { enabled in
-                    setReminders(enabled)
-                }))
-                Stepper(value: binding(\.hydrationReminderIntervalMinutes), in: 30...240, step: 15) {
-                    Text("Every \(configuration.hydrationReminderIntervalMinutes) minutes").font(.caption)
-                }
-                .disabled(!configuration.hydrationRemindersEnabled)
-                if let reminderMessage {
-                    Text(reminderMessage).font(.caption).foregroundStyle(.secondary)
-                }
-                if reminderPermissionDenied {
-                    Button("Open Notification Settings") {
-                        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
-                        NSWorkspace.shared.open(url)
-                    }
-                    .font(.caption)
-                }
-                Stepper(value: binding(\.hydrationDefaultAmountML), in: 50...1_000, step: 50) {
-                    Text("Drink size: \(configuration.hydrationDefaultAmountML) mL").font(.caption)
-                }
-                .disabled(!configuration.hydrationTrackAmounts)
-                if !configuration.hydrationSaveHistory {
-                    Text("Turn on history to log drinks. Existing entries are kept.")
-                        .font(.caption).foregroundStyle(.secondary)
+            settingsCard
+            historySection
+        }
+        .onChange(of: configuration.hydrationReminderIntervalMinutes) { minutes in
+            if configuration.hydrationRemindersEnabled { setReminders(true, interval: minutes) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in currentDay = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in currentDay = .now }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in currentDay = .now }
+    }
+
+    private var waterHero: some View {
+        IslandCard(tint: .cyan) {
+            IslandHero(value: "\(todayEntries.count)", unit: todayEntries.count == 1 ? "drink" : "drinks",
+                       caption: "Today · " + configuration.hydrationVolumeSummary(at: currentDay), size: 72)
+            HStack(spacing: 4) {
+                ForEach(0..<10, id: \.self) { index in
+                    Capsule().fill(index < todayEntries.count ? Color.cyan : Color.primary.opacity(0.1)).frame(height: 26)
                 }
             }
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var settingsCard: some View {
+        WidgetSection(title: "Settings") {
+            Toggle("Save drink history", isOn: binding(\.hydrationSaveHistory))
+            Toggle("Track drink amounts", isOn: binding(\.hydrationTrackAmounts))
+            Toggle("Water reminders", isOn: Binding(get: { configuration.hydrationRemindersEnabled }, set: { enabled in
+                setReminders(enabled)
+            }))
+            Stepper(value: binding(\.hydrationReminderIntervalMinutes), in: 30...240, step: 15) {
+                Text("Every \(configuration.hydrationReminderIntervalMinutes) minutes").font(.caption)
+            }
+            .disabled(!configuration.hydrationRemindersEnabled)
+            if let reminderMessage {
+                Text(reminderMessage).font(.caption).foregroundStyle(.secondary)
+            }
+            if reminderPermissionDenied {
+                Button("Open Notification Settings") {
+                    guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+                    NSWorkspace.shared.open(url)
+                }
+                .font(.caption)
+            }
+            Stepper(value: binding(\.hydrationDefaultAmountML), in: 50...1_000, step: 50) {
+                Text("Drink size: \(configuration.hydrationDefaultAmountML) mL").font(.caption)
+            }
+            .disabled(!configuration.hydrationTrackAmounts)
+            if !configuration.hydrationSaveHistory {
+                Text("Turn on history to log drinks. Existing entries are kept.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var historySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("History").font(DockDesign.sectionTitle)
+                IslandLabel("History")
                 Spacer()
                 if configuration.hydrationLastRemovedEntry != nil {
                     Button("Undo") { update { $0.undoHydrationRemoval() } }
@@ -1084,29 +1175,13 @@ private struct HydrationPopoutView: View {
                 }
             }
             DockScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 6) {
                     ForEach(visibleDayGroups) { group in
                         Section {
-                            ForEach(group.entries) { entry in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(entry.timestamp.formatted(date: .omitted, time: .shortened))
-                                        Text(entry.amountML.map { "\($0) mL" } ?? "Amount not recorded")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Button {
-                                        update { $0.removeHydrationEntry(id: entry.id) }
-                                    } label: {
-                                        Image(systemName: "trash")
-                                    }
-                                    .buttonStyle(WidgetRowButtonStyle())
-                                    .accessibilityLabel("Remove drink")
-                                }
-                            }
+                            ForEach(group.entries) { entry in drinkRow(entry) }
                         } header: {
                             Text(group.date.formatted(date: .complete, time: .omitted))
-                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                .font(.caption.weight(.bold)).foregroundStyle(.secondary).padding(.top, 4)
                         }
                     }
                 }
@@ -1119,12 +1194,24 @@ private struct HydrationPopoutView: View {
                 .font(.caption)
             }
         }
-        .onChange(of: configuration.hydrationReminderIntervalMinutes) { minutes in
-            if configuration.hydrationRemindersEnabled { setReminders(true, interval: minutes) }
+    }
+
+    private func drinkRow(_ entry: HydrationEntry) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "drop.fill").foregroundStyle(.cyan).accessibilityHidden(true)
+            Text(entry.timestamp.formatted(date: .omitted, time: .shortened)).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+            Spacer()
+            Text(entry.amountML.map { "\($0) mL" } ?? "Amount not recorded")
+                .font(.caption).foregroundStyle(.secondary)
+            Button {
+                update { $0.removeHydrationEntry(id: entry.id) }
+            } label: {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(WidgetRowButtonStyle())
+            .accessibilityLabel("Remove drink")
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in currentDay = .now }
-        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in currentDay = .now }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in currentDay = .now }
+        .widgetInset(padding: 9)
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<WidgetConfiguration, Value>) -> Binding<Value> {
@@ -1253,30 +1340,45 @@ private struct BatteryPopoutView: View {
             if monitor.readings.isEmpty {
                 WidgetEmptyState(symbol: "battery.0percent", title: "No battery information", detail: "No battery information is available on this Mac.")
             } else {
-                ForEach(monitor.readings) { battery in
-                    VStack(spacing: 8) {
-                        HStack(spacing: 10) {
-                            Image(systemName: batterySymbol(battery.percentage, charging: battery.isCharging))
-                                .font(.title2).foregroundStyle(.secondary).frame(width: 30).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(battery.displayName).font(.system(size: 13, weight: .medium))
-                                Text(battery.isCharging ? "Charging" : "Not charging")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("\(battery.percentage)%").font(WidgetStyle.value.monospacedDigit())
-                        }
-                        UsageBar(fraction: Double(battery.percentage) / 100,
-                                 color: battery.isCharging ? .green : battery.percentage <= 20 ? .orange : .primary)
-                    }
-                    .widgetInset()
-                    .accessibilityElement(children: .combine)
-                }
+                if let main = monitor.readings.first { mainCard(main) }
+                ForEach(monitor.readings.dropFirst()) { battery in row(battery) }
             }
         }
         .frame(minWidth: 260)
         .onAppear { monitor.subscribe(subscriptionID, popout: true) }
         .onDisappear { monitor.unsubscribe(subscriptionID) }
+    }
+
+    private func tint(_ battery: BatteryReading) -> Color {
+        battery.isCharging || battery.percentage > 20 ? .green : .orange
+    }
+
+    private func mainCard(_ battery: BatteryReading) -> some View {
+        VStack(spacing: 8) {
+            IslandRingHero(fraction: Double(battery.percentage) / 100, color: tint(battery), size: 200) {
+                Image(systemName: batterySymbol(battery.percentage, charging: battery.isCharging))
+                    .font(.title2).foregroundStyle(tint(battery)).accessibilityHidden(true)
+                Text("\(battery.percentage)%").font(WidgetStyle.numeral(52)).monospacedDigit()
+                Text(battery.isCharging ? "Charging" : "Not charging").font(.caption).foregroundStyle(.secondary)
+            }
+            Text(battery.displayName).font(.system(size: 17, weight: .bold, design: .rounded))
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ battery: BatteryReading) -> some View {
+        HStack(spacing: 12) {
+            DockRing(fraction: Double(battery.percentage) / 100, color: tint(battery), label: "\(battery.percentage)", size: 44)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(battery.displayName).font(.system(size: 14, weight: .bold, design: .rounded))
+                Text(battery.isCharging ? "Charging" : "Not charging").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("\(battery.percentage)%").font(WidgetStyle.value.monospacedDigit())
+        }
+        .widgetInset()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1300,16 +1402,17 @@ private struct FocusTimerPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            timerTextView
-                .font(WidgetStyle.hero.monospacedDigit())
-                .frame(maxWidth: .infinity, alignment: .center)
+            focusRing
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 if configuration.focusRemaining(at: context.date) <= 0 {
                     Label("Session complete · Reset to start a new session.", systemImage: "checkmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 }
             }
-            HStack {
+            IslandActionRow {
+                Button("Reset") {
+                    store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.resetFocusTimer() }
+                }
                 Button(configuration.focusStartedAt == nil ? "Start" : "Pause") {
                     store.updateWidgetConfiguration(itemID: item.id, in: profileID) { value in
                         if value.focusStartedAt == nil { value.startFocusTimer() }
@@ -1317,14 +1420,24 @@ private struct FocusTimerPopoutView: View {
                     }
                 }
                 .disabled(configuration.focusStartedAt != nil && configuration.focusRemaining() <= 0)
-                Button("Reset") {
-                    store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.resetFocusTimer() }
+                .buttonStyle(IslandButtonStyle(primary: true))
+            }
+            IslandCard {
+                Stepper(value: focusDurationBinding, in: 60...7_200, step: 60) {
+                    Text("Session: \(configuration.focusDurationSeconds / 60) min").font(.system(size: 14, weight: .bold, design: .rounded))
                 }
+                .disabled(configuration.focusStartedAt != nil)
             }
-            Stepper(value: focusDurationBinding, in: 60...7_200, step: 60) {
-                Text("Session: \(configuration.focusDurationSeconds / 60) min").font(.caption)
+        }
+    }
+
+    private var focusRing: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            IslandRingHero(fraction: configuration.focusRemaining(at: context.date) / Double(max(1, configuration.focusDurationSeconds)), color: .orange, size: 230) {
+                timerTextView
+                    .font(WidgetStyle.numeral(52)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                Text("Focus").font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
             }
-            .disabled(configuration.focusStartedAt != nil)
         }
     }
 
@@ -1358,15 +1471,16 @@ private struct StickyNotePopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextEditor(text: $noteDraft)
-                .frame(minHeight: 120)
+                .font(.system(size: 16, weight: .medium, design: .rounded))
+                .frame(minHeight: 200)
                 .scrollContentBackground(.hidden)
                 .foregroundColor(noteForeground(configuration.noteBackground))
                 .tint(noteAccent(configuration.noteBackground))
                 .accessibilityLabel("Note text")
-                .padding(6)
-                .background(noteColor(configuration.noteBackground), in: RoundedRectangle(cornerRadius: 10))
+                .padding(14)
+                .background(noteColor(configuration.noteBackground), in: RoundedRectangle(cornerRadius: WidgetStyle.cardRadius, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: WidgetStyle.cardRadius, style: .continuous)
                         .strokeBorder(.primary.opacity(0.12), lineWidth: 1)
                         .allowsHitTesting(false)
                 }
