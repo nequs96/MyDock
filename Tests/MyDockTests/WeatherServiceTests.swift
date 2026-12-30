@@ -84,4 +84,16 @@ struct WeatherServiceTests {
         #expect(forecast.hourly[0].precipitationProbability == 10)
         #expect(forecast.hourly[1].precipitationProbability == nil)
     }
+
+    @Test func nullPrecipitationProbabilityDoesNotDiscardTheForecast() throws {
+        let payload = Data(#"{"current":{"temperature_2m":18,"relative_humidity_2m":50,"apparent_temperature":18,"precipitation":0,"weather_code":1,"is_day":1,"wind_speed_10m":4},"hourly":{"time":[1727193600,1727197200],"temperature_2m":[18,19],"precipitation_probability":[null,20],"weather_code":[1,2]},"timezone":"Europe/Warsaw"}"#.utf8)
+        let location = WeatherLocation(id: "city", name: "Warsaw", administrativeArea: nil,
+                                       country: "Poland", latitude: 52.23, longitude: 21.01,
+                                       timeZoneIdentifier: "Europe/Warsaw")
+        let forecast = try OpenMeteoWeatherProvider.decodeForecast(payload, location: location)
+
+        #expect(forecast.hourly.count == 2)
+        #expect(forecast.hourly[0].precipitationProbability == nil)
+        #expect(forecast.hourly[1].precipitationProbability == 20)
+    }
 }

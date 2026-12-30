@@ -226,7 +226,7 @@ private struct CurrentPayload: Decodable {
 private struct HourlyPayload: Decodable {
     var time: [TimeInterval]
     var temperature: [Double]
-    var precipitationProbability: [Int]?
+    var precipitationProbability: [Int?]?
     var weatherCode: [Int]
 
     enum CodingKeys: String, CodingKey {
