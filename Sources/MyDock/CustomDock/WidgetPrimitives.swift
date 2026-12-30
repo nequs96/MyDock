@@ -46,19 +46,26 @@ struct WidgetContainer<Content: View>: View {
     var kind: String
     @ViewBuilder var content: Content
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @DockAccessibilityStyle() private var accessibility
     @State private var hovered = false
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.widget, style: .continuous)
         content.frame(width: width, height: 54)
             .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(accessibility.reduceTransparency
-                          ? AnyShapeStyle(scheme == .dark ? Color(white: 0.16) : Color(white: 0.96))
-                          : AnyShapeStyle(scheme == .dark ? Color.white.opacity(hovered ? 0.10 : 0.065) : Color.white.opacity(hovered ? 0.76 : 0.62)))
+                if accessibility.reduceTransparency {
+                    shape.fill(scheme == .dark ? Color(white: 0.16) : Color(white: 0.96))
+                } else {
+                    // A soft top light gives each tile depth over any material.
+                    let top: Double = scheme == .dark ? (hovered ? 0.15 : 0.11) : (hovered ? 0.88 : 0.76)
+                    let bottom: Double = scheme == .dark ? (hovered ? 0.08 : 0.05) : (hovered ? 0.70 : 0.54)
+                    shape.fill(LinearGradient(colors: [Color.white.opacity(top), Color.white.opacity(bottom)], startPoint: .top, endPoint: .bottom))
+                }
             }
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(accessibility.contrast == .increased ? 0.45 : hovered ? 0.15 : 0.075), lineWidth: accessibility.contrast == .increased ? 1 : 0.5))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(shape
+                .strokeBorder(Color.primary.opacity(accessibility.contrast == .increased ? 0.45 : hovered ? 0.16 : 0.08), lineWidth: accessibility.contrast == .increased ? 1 : 0.5))
+            .clipShape(shape)
+            .animation(reduceMotion ? nil : DockDesign.Motion.disclosure, value: hovered)
             .onHover { hovered = $0 }
     }
 }
@@ -68,7 +75,7 @@ struct MetricText: View {
     var unit: String = ""
     var size: CGFloat = 20
     var body: some View {
-        (Text(value).font(.system(size: size, weight: .semibold)) + Text(unit.isEmpty ? "" : " " + unit).font(.system(size: 9)).foregroundColor(.secondary))
+        (Text(value).font(.system(size: size, weight: .semibold, design: .rounded)) + Text(unit.isEmpty ? "" : " " + unit).font(.system(size: 9)).foregroundColor(.secondary))
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
     }
 }
@@ -80,7 +87,7 @@ struct WidgetHeader: View {
     var body: some View {
         HStack(spacing: 4) {
             WidgetIcon(kind: kind, symbol: symbol, size: 12)
-            Text(title).font(.system(size: 9, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
+            Text(title).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
             Spacer(minLength: 2)
             if let trailing { Text(trailing).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
         }
@@ -91,17 +98,54 @@ struct UsageBar: View {
     var color: Color = .secondary
     var body: some View {
         GeometryReader { geometry in
-            Capsule().fill(color.opacity(0.13))
-                .overlay(alignment: .leading) { Capsule().fill(color.opacity(0.7)).frame(width: geometry.size.width * min(1, max(0, fraction))) }
-        }.frame(height: 3).accessibilityHidden(true)
+            Capsule().fill(color.opacity(0.16))
+                .overlay(alignment: .leading) { Capsule().fill(color.opacity(0.85).gradient).frame(width: geometry.size.width * min(1, max(0, fraction))) }
+        }.frame(height: 4).accessibilityHidden(true)
     }
 }
 struct MicroSparkline: View {
     var values: [Double]
     var color: Color = .secondary
     var body: some View {
-        WidgetSparkline(values: values).stroke(color.opacity(0.85), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
-            .accessibilityHidden(true)
+        ZStack {
+            WidgetSparklineArea(values: values)
+                .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
+            WidgetSparkline(values: values).stroke(color.opacity(0.9), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+        }.accessibilityHidden(true)
+    }
+}
+
+/// The same line as WidgetSparkline, closed along the bottom edge.
+struct WidgetSparklineArea: Shape {
+    var values: [Double]
+    func path(in rect: CGRect) -> Path {
+        var path = WidgetSparkline(values: values).path(in: rect)
+        guard !path.isEmpty else { return path }
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The Dock face of a Sticky Note follows the paper colour chosen for the note.
+enum StickyNoteFaceStyle {
+    static func fill(_ background: NoteBackground) -> Color {
+        switch background {
+        case .yellow: .yellow.opacity(0.24)
+        case .blue: .blue.opacity(0.22)
+        case .pink: .pink.opacity(0.22)
+        case .white: .white.opacity(0.92)
+        case .black: .black.opacity(0.80)
+        case .translucent: .clear
+        }
+    }
+    static func foreground(_ background: NoteBackground) -> Color {
+        switch background {
+        case .white: .black
+        case .black: .white
+        default: .primary
+        }
     }
 }
 
@@ -341,8 +385,9 @@ struct LocalWidgetDockFace: View {
         case "Sticky Note":
             Text(c.noteText.isEmpty ? "Write a note…" : String(c.noteText.prefix(500)))
                 .font(.system(size: 10, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
-                .frame(height: 54).background(Color.yellow.opacity(0.08))
+                .foregroundStyle(StickyNoteFaceStyle.foreground(c.noteBackground))
+                .padding(.horizontal, width <= 54 ? 5 : 10)
+                .frame(height: 54).background(StickyNoteFaceStyle.fill(c.noteBackground))
         case "Focus Timer", "Stopwatch", "Countdown":
             VStack(alignment: .leading, spacing: 4) {
                 WidgetHeader(kind: kind, title: kind == "Focus Timer" ? "Focus" : kind == "Stopwatch" ? "Elapsed" : "Timer")
@@ -370,6 +415,14 @@ struct LocalWidgetDockFace: View {
             }.padding(.horizontal, 9)
         case "File Shelf", "Text Snippets", "Quick Links":
             SavedCollectionDockFace(item: item)
+        case "App Folder":
+            // Carries the folder's own colour, letters and app icons into the Dock.
+            HStack(spacing: 7) {
+                AppFolderCompactView(item: item)
+                if layout != .icon && width > 54 {
+                    Text(c.appFolderName).font(.system(size: 10, weight: .medium)).lineLimit(2).minimumScaleFactor(0.8)
+                }
+            }.padding(.horizontal, 4)
         case "Quick Checklist":
             VStack(alignment: layout == .wide && width > 54 ? .leading : .center, spacing: 3) {
                 let remaining = c.checklistEntries.filter { !$0.isComplete }
@@ -406,7 +459,7 @@ struct LocalWidgetDockFace: View {
         default:
             HStack(spacing: 7) {
                 WidgetIcon(kind: kind, size: layout == .icon ? 30 : 20)
-                if layout != .icon { Text(kind == "Calculator" ? "Calculate" : kind == "Shortcuts" ? (c.selectedShortcutName.isEmpty ? "Shortcut" : c.selectedShortcutName) : kind == "App Folder" ? c.appFolderName : item.displayName).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7) }
+                if layout != .icon { Text(kind == "Calculator" ? "Calculate" : kind == "Shortcuts" ? (c.selectedShortcutName.isEmpty ? "Shortcut" : c.selectedShortcutName) : item.displayName).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7) }
             }.padding(.horizontal, 7)
         }
     }

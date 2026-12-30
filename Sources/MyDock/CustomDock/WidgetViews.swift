@@ -123,10 +123,10 @@ struct WidgetPopout: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if showsHeader {
-                HStack(spacing: 11) {
-                    WidgetEmblem(kind: item.widgetKind ?? item.title)
+                HStack(spacing: 12) {
+                    WidgetEmblem(kind: item.widgetKind ?? item.title, size: 34)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.displayName).font(.system(size: 17, weight: .semibold))
+                        Text(item.displayName).font(DockDesign.headerTitle).lineLimit(2)
                         Text((WidgetRegistry.all.first { $0.name == item.widgetKind }?.category.rawValue ?? "Dock") + " widget").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
@@ -376,7 +376,7 @@ private struct ShortcutsPopoutView: View {
     }
 }
 
-private struct AppFolderCompactView: View {
+struct AppFolderCompactView: View {
     var item: DockItem
     private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
 

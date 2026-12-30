@@ -19,12 +19,14 @@ enum DockDesign {
         static let disclosure = Animation.easeOut(duration: 0.22)
     }
     enum Radius {
-        static let control: CGFloat = 7
-        static let input: CGFloat = 8
-        static let row: CGFloat = 8
-        static let group: CGFloat = 12
-        static let preview: CGFloat = 14
-        static let floating: CGFloat = 14
+        static let control: CGFloat = 8
+        static let input: CGFloat = 9
+        static let row: CGFloat = 9
+        static let group: CGFloat = 14
+        static let preview: CGFloat = 16
+        static let floating: CGFloat = 16
+        static let stage: CGFloat = 22
+        static let widget: CGFloat = 15
     }
     /// Keep normal outlines quiet, with stronger boundaries for Increase Contrast.
     enum Outline {
@@ -38,22 +40,27 @@ enum DockDesign {
             contrast == .increased ? 2 : 1
         }
     }
-    static let sidebarWidth: CGFloat = 204
-    static let rowHeight: CGFloat = 40
+    static let sidebarWidth: CGFloat = 216
+    static let rowHeight: CGFloat = 36
     static let controlHeight: CGFloat = 30
     static let settingsWidth: CGFloat = 820
-    static let title = Font.system(size: 30, weight: .semibold)
-    static let pageTitle = Font.system(size: 22, weight: .semibold)
+    static let title = Font.system(size: 28, weight: .bold)
+    static let headerTitle = Font.system(size: 20, weight: .semibold)
+    static let pageTitle = Font.system(size: 22, weight: .bold)
     static let sectionTitle = Font.system(size: 13, weight: .semibold)
     static let body = Font.system(size: 13)
     static let caption = Font.system(size: 12)
-    static let accent = Color(nsColor: .systemBlue)
-    static let page = adaptive("page", dark: 0x131416, light: 0xf5f5f7)
+    /// Follows the accent colour chosen in System Settings.
+    static let accent = Color(nsColor: .controlAccentColor)
+    static let page = adaptive("page", dark: 0x141518, light: 0xf4f4f6)
     static let sidebar = adaptive("sidebar", dark: 0x191a1d, light: 0xeeeef0)
-    static let card = adaptive("surface", dark: 0x202125, light: 0xffffff)
+    static let card = adaptive("surface", dark: 0x212226, light: 0xffffff)
     static let input = adaptive("input", dark: 0x242529, light: 0xffffff)
     static let hover = Color.primary.opacity(0.05)
-    static let selection = Color.primary.opacity(0.065)
+    static let selection = Color(nsColor: .controlAccentColor).opacity(0.16)
+    /// Quiet fill for secondary buttons and chips on any surface.
+    static let fill = Color.primary.opacity(0.07)
+    static let fillHover = Color.primary.opacity(0.12)
     static let control = adaptive("control", dark: 0x303135, light: 0xe8e8eb)
     static let hairline = Color.primary.opacity(0.08)
 
@@ -182,20 +189,36 @@ struct DockButtonStyle: ButtonStyle {
         var enabled: Bool
         @State private var hovered = false
         @DockAccessibilityStyle() private var accessibility
+        @Environment(\.controlSize) private var controlSize
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         private var contrast: ColorSchemeContrast { accessibility.contrast }
+        private var compact: Bool { controlSize == .small || controlSize == .mini }
+        private var destructive: Bool { configuration.role == .destructive }
+        private var height: CGFloat { compact ? 24 : DockDesign.controlHeight }
+        private var foreground: Color {
+            if primary { return .white }
+            return destructive ? Color.red : Color.primary.opacity(0.9)
+        }
+        private var background: Color {
+            if primary { return DockDesign.accent }
+            if destructive { return Color.red.opacity(hovered && enabled ? 0.18 : 0.10) }
+            return hovered && enabled ? DockDesign.fillHover : DockDesign.fill
+        }
         var body: some View {
+            let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.control, style: .continuous)
             configuration.label
-                .font(.system(size: 13, weight: primary ? .semibold : .regular))
-                .foregroundStyle(primary ? Color.white : Color.primary.opacity(0.9))
-                .padding(.horizontal, icon ? 8 : 12)
-                .frame(minWidth: icon ? 30 : nil, minHeight: DockDesign.controlHeight)
-                .background(primary ? DockDesign.accent : (hovered ? DockDesign.control : DockDesign.card),
-                            in: RoundedRectangle(cornerRadius: DockDesign.Radius.control))
-                .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.control)
-                    .strokeBorder(contrast == .increased ? DockDesign.Outline.color(contrast) : primary ? Color.white.opacity(0.08) : DockDesign.hairline, lineWidth: DockDesign.Outline.controlWidth(contrast)))
-                .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.control).fill(.black.opacity(configuration.isPressed ? 0.16 : 0)))
+                .font(.system(size: compact ? 12 : 13, weight: primary ? .semibold : .medium))
+                .foregroundStyle(foreground)
+                .padding(.horizontal, icon ? (compact ? 5 : 8) : (compact ? 9 : 13))
+                .frame(minWidth: icon ? height : nil, minHeight: height)
+                .background(background, in: shape)
+                .overlay(shape.fill(.white.opacity(primary && hovered && enabled ? 0.10 : 0)))
+                .overlay(shape.strokeBorder(contrast == .increased ? DockDesign.Outline.color(contrast) : primary ? Color.white.opacity(0.14) : Color.clear,
+                                            lineWidth: DockDesign.Outline.controlWidth(contrast)))
+                .overlay(shape.fill(.black.opacity(configuration.isPressed ? 0.14 : 0)))
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
                 .opacity(enabled ? 1 : 0.4)
-                .contentShape(RoundedRectangle(cornerRadius: DockDesign.Radius.control))
+                .contentShape(shape)
                 .onHover { hovered = $0 }
         }
     }
@@ -248,15 +271,18 @@ struct SidebarRow<Content: View>: View {
     @ViewBuilder var content: Content
     var action: () -> Void
     @State private var hovered = false
+    @DockAccessibilityStyle() private var accessibility
     var body: some View {
         Button(action: action) {
             content.frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10).frame(minHeight: DockDesign.rowHeight)
+                .padding(.horizontal, 8).frame(minHeight: DockDesign.rowHeight)
                 .background(selected ? DockDesign.selection : (hovered ? DockDesign.hover : .clear),
-                            in: RoundedRectangle(cornerRadius: DockDesign.Radius.row))
+                            in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous)
+                    .strokeBorder(selected && accessibility.contrast == .increased ? Color.primary.opacity(0.5) : .clear, lineWidth: 1))
                 .contentShape(RoundedRectangle(cornerRadius: DockDesign.Radius.row))
         }.buttonStyle(.plain)
-            .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.75))
+            .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.82))
             .onHover { hovered = $0 }
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -287,12 +313,11 @@ struct DockSidebarHeader<Accessory: View>: View {
     @ViewBuilder var accessory: Accessory
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .medium))
-                .foregroundStyle(DockDesign.accent).frame(width: 28, height: 28)
-            Text(title).font(.system(size: 19, weight: .semibold))
+            DockSymbolTile(symbol: symbol, color: DockDesign.accent, size: 28)
+            Text(title).font(.system(size: 17, weight: .bold))
             Spacer(minLength: 0)
             accessory
-        }.padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 18)
+        }.padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 14)
     }
 }
 
@@ -314,10 +339,11 @@ struct DockSettingSection<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(DockDesign.sectionTitle).padding(.leading, 2)
-            VStack(alignment: .leading, spacing: 8) { content }
+            Text(title).font(DockDesign.sectionTitle).padding(.leading, 4)
+                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 10) { content }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .overlay(alignment: .top) { Rectangle().fill(DockDesign.hairline).frame(height: 1) }
+                .modifier(AppSurface())
                 .toggleStyle(SettingsSwitchStyle())
                 .controlSize(.small)
                 .buttonStyle(DockButtonStyle())
@@ -352,11 +378,14 @@ struct SettingsSwitchStyle: ToggleStyle {
 struct SettingsPageHeader: View {
     var page: MyDockSettingsPage
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(page.title).font(DockDesign.pageTitle)
-            Text(page.designDescription).font(DockDesign.body).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 8)
+        HStack(alignment: .center, spacing: 14) {
+            DockSymbolTile(symbol: page.symbol, color: page.designColor, size: 44)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(page.title).font(DockDesign.pageTitle).accessibilityAddTraits(.isHeader)
+                Text(page.designDescription).font(DockDesign.body).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
     }
 }
 
@@ -364,16 +393,42 @@ struct SettingsSidebarLabel: View {
     var page: MyDockSettingsPage
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: page.symbol).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary).frame(width: 24, height: 24)
+            DockSymbolTile(symbol: page.symbol, color: page.designColor, size: 22)
             Text(page.title).font(DockDesign.body)
         }
     }
 }
 
+/// System Settings style symbol tile. Decorative: the adjacent text carries the meaning.
+struct DockSymbolTile: View {
+    var symbol: String
+    var color: Color
+    var size: CGFloat = 24
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(color.gradient)
+            .overlay(Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(.white))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Small status pill used for connection and permission states.
+struct DockStatusChip: View {
+    var text: String
+    var color: Color
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
+            Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1)
+        }.padding(.horizontal, 8).padding(.vertical, 3)
+            .background(color.opacity(0.14), in: Capsule())
+    }
+}
+
 extension MyDockSettingsPage {
     var designColor: Color {
-        switch self { case .general: .gray; case .dock: .blue; case .appearance: .purple; case .behavior: .orange; case .shortcuts: .pink; case .integrations: .green; case .permissions: .blue }
+        switch self { case .general: .gray; case .dock: .blue; case .appearance: .purple; case .behavior: .orange; case .shortcuts: .pink; case .integrations: .green; case .permissions: .teal }
     }
     var designDescription: String {
         switch self {
