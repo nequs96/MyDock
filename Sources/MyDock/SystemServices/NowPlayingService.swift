@@ -26,12 +26,15 @@ enum NowPlayingParsingError: Error {
 }
 
 enum NowPlayingResponseParser {
-    static func snapshot(from response: String, updatedAt: Date = .now) throws -> NowPlayingSnapshot? {
+    /// Spotify reports track duration in milliseconds; player position is seconds in both players.
+    static func snapshot(from response: String, source: NowPlayingSource? = nil,
+                         updatedAt: Date = .now) throws -> NowPlayingSnapshot? {
         guard !response.isEmpty else { return nil }
         let parts = response.trimmingCharacters(in: .newlines).components(separatedBy: response.contains("\u{1f}") ? "\u{1f}" : "\n")
         guard parts.count >= 6,
-              let position = Double(parts[4]), let duration = Double(parts[5]),
+              let position = number(parts[4]), var duration = number(parts[5]),
               position.isFinite, duration.isFinite else { throw NowPlayingParsingError.malformedResponse }
+        if source == .spotify { duration /= 1_000 }
         return NowPlayingSnapshot(title: parts[0],
                                   artist: parts[1],
                                   album: parts[2],
@@ -40,6 +43,11 @@ enum NowPlayingResponseParser {
                                   duration: max(0, duration),
                                   updatedAt: updatedAt,
                                   artworkURL: parts.count > 6 ? NowPlayingArtwork.spotifyURL(from: parts[6]) : nil)
+    }
+
+    /// AppleScript converts reals to text with the system decimal separator, for example "42,5".
+    private static func number(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: "."))
     }
 }
 
@@ -99,6 +107,7 @@ final class NowPlayingMonitor: ObservableObject {
     private var applicationObservation: AnyCancellable?
     private var applicationLaunchObservation: AnyCancellable?
     private var artworkKeys: [NowPlayingSource: String] = [:]
+    private var artworkURLs: [NowPlayingSource: URL] = [:]
     private var artworkTasks: [NowPlayingSource: Task<Void, Never>] = [:]
     private var subscribers: [UUID: (source: NowPlayingSource, kind: NowPlayingObservationKind)] = [:]
     private var refreshTasks: [NowPlayingSource: Task<Void, Never>] = [:]
@@ -209,7 +218,7 @@ final class NowPlayingMonitor: ObservableObject {
         """
         guard let result = await execute(script, source: source), !Task.isCancelled else { return }
         do {
-            guard let snapshot = try NowPlayingResponseParser.snapshot(from: result) else {
+            guard let snapshot = try NowPlayingResponseParser.snapshot(from: result, source: source) else {
                 clearReading(source)
                 return
             }
@@ -268,9 +277,11 @@ final class NowPlayingMonitor: ObservableObject {
 
     private func updateArtwork(for snapshot: NowPlayingSnapshot, source: NowPlayingSource) {
         let key = "\(snapshot.title)\u{1f}\(snapshot.artist)\u{1f}\(snapshot.album)\u{1f}\(snapshot.duration)"
-        guard artworkKeys[source] != key else { return }
+        guard NowPlayingArtwork.needsReload(cachedTrack: artworkKeys[source], track: key,
+                                            cachedURL: artworkURLs[source], url: snapshot.artworkURL) else { return }
         clearArtwork(source)
         artworkKeys[source] = key
+        artworkURLs[source] = snapshot.artworkURL
         switch source {
         case .appleMusic:
             artworkTasks[source] = Task { [weak self] in
@@ -295,6 +306,7 @@ final class NowPlayingMonitor: ObservableObject {
         artworkTasks[source]?.cancel()
         artworkTasks[source] = nil
         artworkKeys[source] = nil
+        artworkURLs[source] = nil
         if artwork[source] != nil { artwork[source] = nil }
     }
 

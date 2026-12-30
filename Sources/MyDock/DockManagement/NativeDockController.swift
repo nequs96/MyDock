@@ -244,10 +244,13 @@ final class NativeDockController: ObservableObject {
         } catch {
             let originalError = error.localizedDescription
             do {
-                try backend.writeTiles(snapshot)
-                try await relauncher.restartDock()
-                try await verify(snapshot: snapshot)
-                try journal.clear()
+                // An unstructured task does not inherit cancellation: a cancelled apply must still restore the Dock.
+                try await Task { @MainActor in
+                    try self.backend.writeTiles(snapshot)
+                    try await self.relauncher.restartDock()
+                    try await self.verify(snapshot: snapshot)
+                    try self.journal.clear()
+                }.value
             } catch {
                 if let freezeSession { freezeProvider.end(freezeSession) }
                 logger.fault("Native Dock apply and rollback both failed")

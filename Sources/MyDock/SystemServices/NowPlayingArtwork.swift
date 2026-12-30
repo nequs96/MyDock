@@ -17,6 +17,12 @@ enum NowPlayingArtwork {
         return url
     }
 
+    /// A new track reloads. So does an artwork URL that arrives or changes after the track was first read;
+    /// a URL that is momentarily missing keeps the current image.
+    static func needsReload(cachedTrack: String?, track: String, cachedURL: URL?, url: URL?) -> Bool {
+        cachedTrack != track || (url != nil && url != cachedURL)
+    }
+
     typealias FixtureTransport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
 
     static func fetchSpotifyArtwork(at url: URL, transport: FixtureTransport? = nil) async -> Data? {

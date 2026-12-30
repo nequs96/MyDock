@@ -1585,6 +1585,7 @@ struct ProfileStoreTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         try Data("one".utf8).write(to: directory.appendingPathComponent("one.txt"))
         try Data("hidden".utf8).write(to: directory.appendingPathComponent(".hidden"))
+        try Data().write(to: directory.appendingPathComponent(".DS_Store"))
         try FileManager.default.createDirectory(at: directory.appendingPathComponent("folder", isDirectory: true), withIntermediateDirectories: false)
 
         #expect(try TrashContentsReader.itemCount(at: directory) == 3)

@@ -142,7 +142,9 @@ actor CalendarRemindersService {
             .map { event in
                 let title = displayTitle(event.title)
                 return CalendarEventSnapshot(
-                    id: event.eventIdentifier ?? "\(event.calendar.calendarIdentifier):\(event.startDate.timeIntervalSince1970):\(title)",
+                    id: CalendarEventOrdering.occurrenceID(
+                        eventIdentifier: event.eventIdentifier ?? "\(event.calendar.calendarIdentifier):\(title)",
+                        startDate: event.startDate),
                     title: title,
                     startDate: event.startDate,
                     endDate: event.endDate,
@@ -276,6 +278,11 @@ actor CalendarRemindersService {
 }
 
 enum CalendarEventOrdering {
+    /// Every occurrence of a recurring event shares one EventKit identifier, so the start time is part of the ID.
+    static func occurrenceID(eventIdentifier: String, startDate: Date) -> String {
+        "\(eventIdentifier)@\(startDate.timeIntervalSince1970)"
+    }
+
     /// Empty IDs mean all calendars; a nonempty scope never falls back to unrelated events.
     static func select(_ events: [CalendarEventSnapshot], calendarIDs: [String],
                        includeAllDay: Bool, now: Date = .now) -> [CalendarEventSnapshot] {
