@@ -34,11 +34,11 @@ private struct DiskSpaceView: View {
             } else {
                 WidgetSection(title: snapshot?.name ?? "Startup disk") {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(snapshot?.availableText ?? "—").font(.system(size: 36, weight: .semibold)).monospacedDigit()
+                        Text(snapshot?.availableText ?? "—").font(WidgetStyle.hero).monospacedDigit()
                         Text("available").foregroundStyle(.secondary)
                     }
                     if let snapshot {
-                        ProgressView(value: snapshot.usedFraction).tint(snapshot.usedFraction > 0.9 ? .orange : .teal)
+                        UsageBar(fraction: snapshot.usedFraction, color: snapshot.usedFraction > 0.9 ? .orange : .primary)
                         HStack {
                             Text("\(Int((snapshot.usedFraction * 100).rounded()))% used")
                             Spacer()
@@ -78,7 +78,7 @@ private struct DiskSpaceView: View {
 
 struct CalculatorWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(WidgetIconTile(item: item, style: .tinted))
+        AnyView(LocalWidgetDockFace(item: item))
     }
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView { AnyView(QuickCalculatorView()) }
 }
@@ -97,7 +97,7 @@ struct QuickCalculatorView: View {
                 TextField("e.g. (120 + 35) × 2", text: Binding(get: { expression }, set: { expression = String($0.prefix(256)); message = nil }))
                     .onSubmit(calculate).focused($expressionFocused).accessibilityLabel("Calculation expression")
                 HStack(alignment: .firstTextBaseline) {
-                    Text(resultText).font(.system(size: 34, weight: .medium)).monospacedDigit().lineLimit(2).minimumScaleFactor(0.65)
+                    Text(resultText).font(WidgetStyle.hero).monospacedDigit().lineLimit(2).minimumScaleFactor(0.65)
                     Spacer()
                     Button { message = copyUtilityText(resultText) ? "Result copied. Paste with ⌘V." : utilityCopyFailureMessage } label: { Image(systemName: "doc.on.doc") }
                         .disabled(result == nil).accessibilityLabel("Copy result")
@@ -106,7 +106,7 @@ struct QuickCalculatorView: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                 ForEach(keys, id: \.self) { key in
-                    Button { enter(key) } label: { Text(key).font(.system(size: 19, weight: .medium)).frame(maxWidth: .infinity, minHeight: 40) }
+                    Button { enter(key) } label: { Text(key).font(.system(size: 17, weight: .medium, design: .rounded)).frame(maxWidth: .infinity, minHeight: 40) }
                         .buttonStyle(DockButtonStyle(primary: key == "="))
                         .accessibilityLabel(key == "C" ? "Clear expression" : key == "=" ? "Calculate" : key)
                 }
@@ -138,25 +138,10 @@ struct QuickCalculatorView: View {
 
 struct QuickChecklistWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(QuickChecklistCompactView(item: item))
+        AnyView(LocalWidgetDockFace(item: item))
     }
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
         AnyView(QuickChecklistView(store: store, item: item, profileID: profileID))
-    }
-}
-
-private struct QuickChecklistCompactView: View {
-    var item: DockItem
-    @Environment(\.dockWidgetContentWidth) private var width
-    private var entries: [QuickChecklistEntry] { item.widgetConfiguration?.checklistEntries ?? [] }
-    var body: some View {
-        HStack(spacing: 8) {
-            if width >= 100 { WidgetEmblem(kind: "Quick Checklist", size: 30) }
-            VStack(alignment: width >= 100 ? .leading : .center, spacing: 3) {
-                Text("\(entries.filter { !$0.isComplete }.count)").font(.system(size: 22, weight: .semibold)).monospacedDigit()
-                Text("To do").font(.system(size: 8)).foregroundStyle(.secondary)
-            }
-        }.frame(width: width, height: 54)
     }
 }
 
@@ -170,7 +155,7 @@ struct QuickChecklistView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("\(entries.filter { !$0.isComplete }.count) remaining").font(.system(size: 22, weight: .semibold))
+                Text("\(entries.filter { !$0.isComplete }.count) remaining").font(WidgetStyle.value)
                 Spacer()
                 if entries.contains(where: \.isComplete) {
                     Button("Clear Completed") { remove(entries.filter(\.isComplete).map(\.id), message: "Cleared completed tasks.") }
@@ -183,27 +168,23 @@ struct QuickChecklistView: View {
                     .accessibilityLabel("Add checklist task")
             }
             if entries.isEmpty {
-                VStack(spacing: 10) {
-                    WidgetEmblem(kind: "Quick Checklist", size: 48)
-                    Text("A little space for what’s next.").font(.system(size: 14, weight: .medium))
-                    Text("Add a task above. Your checklist stays in this Dock.").font(.caption).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity).padding(.vertical, 24)
+                WidgetEmptyState(symbol: "checklist", title: "No tasks yet", detail: "Add a task above. Your checklist stays in this Dock.", minHeight: 120)
             } else {
                 VStack(spacing: 0) {
                     ForEach(entries) { entry in
                         HStack(spacing: 10) {
                             Button { edit { list in if let index = list.firstIndex(where: { $0.id == entry.id }) { list[index].isComplete.toggle() } } } label: {
-                                Image(systemName: entry.isComplete ? "checkmark.circle.fill" : "circle").font(.system(size: 19)).foregroundStyle(entry.isComplete ? Color.accentColor : .secondary)
+                                Image(systemName: entry.isComplete ? "checkmark.circle.fill" : "circle").font(.system(size: 17)).foregroundStyle(entry.isComplete ? Color.accentColor : .secondary)
                             }.buttonStyle(.plain).accessibilityLabel("\(entry.isComplete ? "Reopen" : "Complete") \(entry.title)")
                             TextField("Task", text: Binding(get: { entry.title }, set: { value in
                                 edit { list in if let index = list.firstIndex(where: { $0.id == entry.id }) { list[index].title = String(value.prefix(400)) } }
                             })).textFieldStyle(.plain).strikethrough(entry.isComplete).foregroundStyle(entry.isComplete ? .secondary : .primary)
-                            Button { remove([entry.id], message: "Removed \(entry.title).") } label: { Image(systemName: "minus.circle").foregroundStyle(.secondary) }
-                                .buttonStyle(.plain).accessibilityLabel("Remove \(entry.title)")
-                        }.padding(.vertical, 11)
+                            Button { remove([entry.id], message: "Removed \(entry.title).") } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(WidgetRowButtonStyle()).accessibilityLabel("Remove \(entry.title)")
+                        }.padding(.vertical, 8)
                         if entry.id != entries.last?.id { Divider() }
                     }
-                }.padding(.horizontal, 14).background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: 14))
+                }.padding(.horizontal, 12).background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
             }
             UndoNotice(pending: $undoPending) { removed in
                 store.updateWidgetConfiguration(itemID: item.id, in: profileID) { removed.restore(into: &$0.checklistEntries, capacity: 100) }
