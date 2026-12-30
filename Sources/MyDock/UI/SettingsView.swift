@@ -944,9 +944,9 @@ struct SettingsView: View {
             Button("Restore appearance defaults") {
                 updateAppearance {
                     $0.customDockSize = 1
-                    $0.customDockItemSpacing = 8
-                    $0.customDockCornerRadius = 24
-                    $0.customDockTintStrength = 0.08
+                    $0.customDockItemSpacing = AppSettings().customDockItemSpacing
+                    $0.customDockCornerRadius = AppSettings().customDockCornerRadius
+                    $0.customDockTintStrength = AppSettings().customDockTintStrength
                     $0.customDockWidgetStyle = .cards
                     $0.showWidgetLabels = true
                     $0.customDockMaterial = .frosted
@@ -1233,7 +1233,7 @@ private enum DockDensityPreset: String, CaseIterable, Identifiable {
     var spacing: Double {
         switch self {
         case .compact: 5
-        case .balanced: 8
+        case .balanced: 6
         case .comfortable: 10
         }
     }

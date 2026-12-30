@@ -6,18 +6,18 @@ struct DockFolderIconView: View {
 
     var body: some View {
         ZStack(alignment: .center) {
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                .fill(color)
+            // Inset like an application icon so folders and apps read at the same visual size.
+            RoundedRectangle(cornerRadius: size * 0.19, style: .continuous)
+                .fill(color.gradient)
+                .frame(width: size * 0.84, height: size * 0.84)
             Image(systemName: "folder.fill")
-                .font(.system(size: size * 0.78, weight: .medium))
-                .foregroundStyle(.white.opacity(0.9))
-                .offset(y: size * 0.04)
+                .font(.system(size: size * 0.46, weight: .medium))
+                .foregroundStyle(.white.opacity(0.95))
             if let letter = item.folderIconLetter, !letter.isEmpty {
                 Text(letter)
-                    .font(.system(size: size * 0.34, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
-                    .offset(y: size * 0.02)
+                    .font(.system(size: size * 0.22, weight: .heavy, design: .rounded))
+                    .foregroundStyle(color)
+                    .offset(y: size * 0.04)
             }
             if let number = item.folderIconNumber, !number.isEmpty {
                 Text(number)
@@ -33,17 +33,7 @@ struct DockFolderIconView: View {
         .accessibilityLabel(accessibilityLabel)
     }
 
-    private var color: Color {
-        switch item.folderIconColor ?? .blue {
-        case .blue: .blue
-        case .purple: .purple
-        case .teal: .teal
-        case .green: .green
-        case .orange: .orange
-        case .pink: .pink
-        case .red: .red
-        }
-    }
+    private var color: Color { (item.folderIconColor ?? .blue).displayColor }
 
     private var accessibilityLabel: String {
         var parts = [item.displayName, "folder"]

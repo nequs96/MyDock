@@ -31,9 +31,15 @@ struct DockCanvas: View {
     private var settings: AppSettings { store.effectiveSettings(for: profile) }
     private var scale: CGFloat { CGFloat(settings.customDockSize) }
 
+    /// The live surface is this tall; magnification adds room around the tiles.
+    private var crossPadding: CGFloat {
+        max(0, (DockSurfaceMetrics.crossLength(settings: settings, scale: scale) - 54 * scale) / 2)
+    }
+    private var sidePadding: CGFloat { DockSurfaceMetrics.padding(settings: settings, scale: scale) }
+
     private var contentLength: CGFloat {
         profile.items.reduce(0) { $0 + DockSurfaceMetrics.itemLength($1, settings: settings, scale: scale) }
-            + CGFloat(profile.items.count) * CGFloat(settings.customDockItemSpacing) * scale + 24 * scale + 48 + 24
+            + CGFloat(profile.items.count) * CGFloat(settings.customDockItemSpacing) * scale + 2 * sidePadding + 48 + 16
     }
 
     var body: some View {
@@ -55,11 +61,12 @@ struct DockCanvas: View {
                             if insertion == item.id { Capsule().fill(DockDesign.accent).frame(width: 2, height: 40) }
                         }
                 }
-                Color.primary.opacity(0.001).frame(width: 24, height: 56 * scale).contentShape(Rectangle())
+                Color.primary.opacity(0.001).frame(width: 16, height: 54 * scale).contentShape(Rectangle())
                     .overlay { if atEnd { Capsule().fill(DockDesign.accent).frame(width: 2, height: 40) } }
                     .accessibilityLabel("Drop at end of Dock")
             }
-            .padding(12 * scale)
+            .padding(.horizontal, sidePadding)
+            .padding(.vertical, crossPadding)
             .coordinateSpace(name: "dock-drag-content")
             .overlayPreferenceValue(DockCanvasItemFrames.self) { frames in
                 DockCanvasDragSurface(profileID: profile.id, items: profile.items, frames: frames, selection: selection,
@@ -69,7 +76,7 @@ struct DockCanvas: View {
                                       }, lift: { liftedItems = $0 }, drop: { values, before in handleDrop(values, before: before) })
             }
             .background(DockMaterialSurface(settings: settings, color: (DockProfileColor(rawValue: profile.color) ?? .blue).displayColor))
-            .shadow(color: .black.opacity(0.12), radius: 16, y: 8)
+            .shadow(color: .black.opacity(settings.customDockStyle.shadow ? 0.22 : 0), radius: 8, y: 4)
             .environment(\.colorScheme, settings.customDockTheme == .dark ? .dark : settings.customDockTheme == .light ? .light : settings.customDockMaterial == .dark ? .dark : systemAppearance.scheme)
             .padding(24)
             .frame(minWidth: geometry.size.width)
@@ -80,7 +87,7 @@ struct DockCanvas: View {
             }
         }
         }
-        .frame(height: 58 * scale + 8 + 24 * scale + 48)
+        .frame(height: DockSurfaceMetrics.crossLength(settings: settings, scale: scale) + 48)
         .onChange(of: cursor) { id in
             focusedItem = id.map { ItemFocus(itemID: $0, requestID: focusRequestID) }
         }
@@ -123,12 +130,11 @@ struct DockCanvas: View {
         } label: {
             DockCanvasItem(store: store, profileID: profile.id, item: item, settings: settings)
                 .scaleEffect(scale)
-                .frame(width: max(16, DockSurfaceMetrics.itemLength(item, settings: settings, scale: scale)), height: 58 * scale)
-                .padding(.vertical, 4)
-                .background(selection.contains(item.id) ? DockDesign.accent.opacity(0.08) : Color.clear,
-                            in: RoundedRectangle(cornerRadius: DockDesign.Radius.control))
+                .frame(width: max(12, DockSurfaceMetrics.itemLength(item, settings: settings, scale: scale)), height: 54 * scale)
+                .background(selection.contains(item.id) ? DockDesign.accent.opacity(0.14) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 12 * scale, style: .continuous))
                 .overlay(alignment: .bottom) {
-                    if selection.contains(item.id) { Capsule().fill(DockDesign.accent).frame(width: 12, height: 2).offset(y: 6) }
+                    if selection.contains(item.id) { Capsule().fill(DockDesign.accent).frame(width: 12, height: 2).offset(y: 4) }
                 }
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).focusable().focused($focusedItem, equals: ItemFocus(itemID: item.id, requestID: focusRequestID))
@@ -170,12 +176,11 @@ struct DockCanvasItem: View {
                                   sampleMode: !store.allowsSystemChanges, presentationSettings: settings)
                     .frame(width: DockSurfaceMetrics.itemLength(item, settings: settings, scale: 1), height: 54)
             case .spacer:
-                RoundedRectangle(cornerRadius: 2).fill(Color.secondary.opacity(0.25))
-                    .frame(width: 2, height: 28).frame(width: item.spacerKind == .small ? 12 : 24, height: 54)
-            case .application: DockApplicationIconView(item: item, size: 48)
-            case .folder: DockFolderIconView(item: item, size: 48)
-            case .file: DockFileThumbnailView(item: item, size: 48)
-            case .link: Image(nsImage: AppLauncher.icon(for: item, size: 48)).resizable().scaledToFit().frame(width: 48, height: 48)
+                DockSpacerMark(scale: 1)
+                    .frame(width: DockSurfaceMetrics.itemLength(item, settings: settings, scale: 1), height: 42)
+            case .application, .folder, .file, .link:
+                DockTileFace(item: item, width: DockSurfaceMetrics.itemLength(item, settings: settings, scale: 1),
+                             scale: 1, showsName: settings.customDockStyle.showItemLabels)
             }
         }.overlay(alignment: .bottomTrailing) {
             if AppLauncher.isMissingTarget(item) {

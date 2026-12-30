@@ -4,25 +4,25 @@ import Testing
 @testable import MyDock
 
 struct DockStyleOptionsTests {
-    @Test func olderSettingsAndSnapshotsKeepTheOriginalLook() throws {
+    @Test func olderSettingsAndSnapshotsUseTheStandardLook() throws {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(settings.customDockStyle == DockStyleOptions())
         #expect(settings.dockAnimationSpeed == 1)
-        #expect(DockSurfaceMetrics.padding(settings: settings, scale: 1) == 11)
-        #expect(DockSurfaceMetrics.crossLength(settings: settings, scale: 1) == 76)
+        #expect(DockSurfaceMetrics.padding(settings: settings, scale: 1) == 8)
+        #expect(DockSurfaceMetrics.crossLength(settings: settings, scale: 1) == 70)
 
         var snapshot = ProfileAppearance(settings: settings)
         snapshot.style = nil
         var global = settings
-        global.customDockStyle.shadow = true
+        global.customDockStyle.shadow = false
         #expect(snapshot.applying(to: global).customDockStyle == DockStyleOptions())
     }
 
-    @Test func magnificationDefaultsMatchTheOriginalGeometry() {
+    @Test func magnificationDefaultsGrowTheSurface() {
         var settings = AppSettings()
         settings.magnificationEnabled = true
-        #expect(DockSurfaceMetrics.padding(settings: settings, scale: 1) == 16)
-        #expect(DockSurfaceMetrics.crossLength(settings: settings, scale: 1) == 98)
+        #expect(DockSurfaceMetrics.padding(settings: settings, scale: 1) == 13)
+        #expect(DockSurfaceMetrics.crossLength(settings: settings, scale: 1) == 92)
         settings.customDockStyle.magnificationAmount = 0.8
         #expect(DockSurfaceMetrics.magnificationHeadroom(settings: settings) == 44)
         let scale = DockContinuousMagnification.scale(center: 0, pointer: 0, radius: 100, isWidget: false,
@@ -37,7 +37,7 @@ struct DockStyleOptionsTests {
         #expect(style.backgroundOpacity == 0.2)
         #expect(style.borderWidth == 4)
         #expect(style.padding == 6)
-        #expect(style.indicator == .off)
+        #expect(style.indicator == .dot)
         #expect(style.isValid)
     }
 

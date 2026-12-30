@@ -2461,9 +2461,9 @@ struct ProfileStoreTests {
         #expect(!restoredLegacy.customDockDesktopMode)
         #expect(restoredLegacy.customDockMaterial == .frosted)
         #expect(restoredLegacy.showWidgetLabels)
-        #expect(restoredLegacy.customDockItemSpacing == 8)
-        #expect(restoredLegacy.customDockCornerRadius == 24)
-        #expect(restoredLegacy.customDockTintStrength == 0.08)
+        #expect(restoredLegacy.customDockItemSpacing == 6)
+        #expect(restoredLegacy.customDockCornerRadius == 22)
+        #expect(restoredLegacy.customDockTintStrength == 0.04)
         #expect(restoredLegacy.customDockWidgetStyle == .cards)
         #expect(!restoredLegacy.smoothNativeDockSwitches)
         #expect(!restoredLegacy.automaticallySaveNativeDockChanges)
@@ -2531,18 +2531,18 @@ struct ProfileStoreTests {
         // Clock Compact is 104 wide (MD-U03, was 84): +20 per Clock, scaled with the dock scale.
         var settings = AppSettings()
         settings.customDockWidgetStyle = .compact
-        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1) == 242)
+        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1) == 232)
         settings.customDockWidgetStyle = .cards
-        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1) == 242)
+        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1) == 232)
         settings.customDockItemSpacing = 14
-        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1) == 254)
-        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1.5) == 380)
+        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1) == 248)
+        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1.5) == 371)
         settings.customDockPosition = .left
-        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1) == 168)
+        #expect(DockSurfaceMetrics.contentLength(items: items, settings: settings, scale: 1) == 162)
         settings.customDockPosition = .bottom
         settings.showTrash = true
-        #expect(DockSurfaceMetrics.contentLength(items: [], settings: settings, scale: 1) == 78)
-        #expect(DockSurfaceMetrics.contentLength(items: [.widget("Trash")], settings: settings, scale: 1) == 78)
+        #expect(DockSurfaceMetrics.contentLength(items: [], settings: settings, scale: 1) == 72)
+        #expect(DockSurfaceMetrics.contentLength(items: [.widget("Trash")], settings: settings, scale: 1) == 72)
     }
 
     @Test func adaptiveLayoutPersistsWithoutLabelOrIconWidthCoupling() throws {
