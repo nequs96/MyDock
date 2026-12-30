@@ -126,7 +126,7 @@ struct DockManagerView: View {
                 }
                 .padding(11)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.orange.opacity(0.3), lineWidth: 1))
+                .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
                 .padding(12)
                 .zIndex(20)
             }
@@ -240,7 +240,7 @@ struct DockManagerView: View {
             if store.state.profiles.count > 8 {
                 DockSearchField(placeholder: "Find a Dock", text: $profileSearch).padding(.horizontal, 16)
             }
-            SidebarSectionTitle(title: "Docks")
+            SidebarSectionTitle(title: "Docks").padding(.leading, 12)
             DockScrollView {
                 VStack(spacing: 2) {
                     ForEach(filteredProfiles) { sidebarProfile($0) }
@@ -249,7 +249,6 @@ struct DockManagerView: View {
                     }
                 }.padding(.horizontal, 12)
             }
-            Rectangle().fill(DockDesign.hairline).frame(height: 1).padding(.horizontal, 16)
             VStack(spacing: 2) {
                 SidebarRow { Label("New Dock", systemImage: "plus") } action: { prepareCreation() }
                     .contextMenu {
@@ -274,13 +273,14 @@ struct DockManagerView: View {
     private func sidebarProfile(_ profile: DockProfile) -> some View {
         SidebarRow(selected: !showsSettings && selectedProfileID == profile.id) {
             HStack(spacing: 10) {
-                DockSymbolTile(symbol: profile.kind == .native ? "macwindow" : "dock.rectangle",
-                               color: (DockProfileColor(rawValue: profile.color) ?? .blue).displayColor, size: 22)
+                Image(systemName: profile.kind == .native ? "macwindow" : "dock.rectangle")
+                    .foregroundStyle((DockProfileColor(rawValue: profile.color) ?? .blue).displayColor)
+                    .frame(width: 20).accessibilityHidden(true)
                     .help(profile.kind == .native ? "Saved macOS Dock" : "Custom Dock")
                 Text(profile.name).font(DockDesign.body).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
                 if isActive(profile) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(.green)
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                         .accessibilityLabel(profile.kind == .native ? "Applied macOS layout" : "Active Dock")
                 }
             }
@@ -305,21 +305,19 @@ struct DockManagerView: View {
 
     private func editor(for profile: DockProfile) -> some View {
         let status = DockProfileStatus(profile: profile, settings: store.state.settings)
-        let tint = (DockProfileColor(rawValue: profile.color) ?? .blue).displayColor
         return VStack(spacing: 0) {
-            editorHeader(for: profile, status: status, tint: tint)
-            Rectangle().fill(DockDesign.hairline).frame(height: 1)
+            editorHeader(for: profile, status: status)
             GeometryReader { geometry in
                 DockScrollView {
                 VStack(spacing: geometry.size.height < 600 ? 16 : 24) {
                     Spacer(minLength: 16)
-                    editorStage(for: profile, tint: tint)
+                    editorStage(for: profile)
                     if showingDockInspector || !selectedItemIDs.isEmpty {
                         workspaceInspector(profile).frame(maxWidth: min(520, geometry.size.width - 48))
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                     Spacer(minLength: 16)
-                    Text("Drag to arrange · Click to edit · ⌘K to search").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Drag to arrange · Click to edit · ⌘K to search").font(.system(size: 11)).foregroundStyle(.tertiary)
                         .padding(.bottom, 16)
                 }.frame(maxWidth: .infinity).frame(minHeight: geometry.size.height)
                 }
@@ -340,12 +338,13 @@ struct DockManagerView: View {
                 Button("Move left") { moveSelection(.left, in: profile) }.keyboardShortcut(.leftArrow, modifiers: .command)
                 Button("Move right") { moveSelection(.right, in: profile) }.keyboardShortcut(.rightArrow, modifiers: .command)
             }.hidden()
+                // While renaming, Return and the arrow chords belong to the text field.
+                .disabled(renamingProfile)
         }
     }
 
-    private func editorHeader(for profile: DockProfile, status: DockProfileStatus, tint: Color) -> some View {
+    private func editorHeader(for profile: DockProfile, status: DockProfileStatus) -> some View {
         HStack(spacing: 12) {
-            DockSymbolTile(symbol: profile.kind == .native ? "macwindow" : "dock.rectangle", color: tint, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 if renamingProfile {
                     TextField("Dock name", text: $renameText)
@@ -398,8 +397,8 @@ struct DockManagerView: View {
         }.padding(.horizontal, 24).padding(.vertical, 14)
     }
 
-    /// The canvas sits on a stage washed with the Dock's colour, with its two main actions underneath.
-    private func editorStage(for profile: DockProfile, tint: Color) -> some View {
+    /// The canvas sits directly on the page, with its two main actions underneath.
+    private func editorStage(for profile: DockProfile) -> some View {
         VStack(spacing: 12) {
             if profile.items.isEmpty {
                 VStack(spacing: 10) {
@@ -411,7 +410,7 @@ struct DockManagerView: View {
                     .background(emptyDropActive ? DockDesign.accent.opacity(0.08) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
-                        .strokeBorder(emptyDropActive ? DockDesign.accent : Color.secondary.opacity(0.35),
+                        .strokeBorder(emptyDropActive ? DockDesign.accent : Color.secondary.opacity(0.25),
                                       style: StrokeStyle(lineWidth: 1, dash: [6, 4])))
                     .overlay {
                         DockCanvasDragSurface(profileID: profile.id, items: [], frames: [:], selection: [],
@@ -440,10 +439,6 @@ struct DockManagerView: View {
             }
         }
         .padding(.vertical, 24).frame(maxWidth: .infinity)
-        .background(LinearGradient(colors: [tint.opacity(0.12), tint.opacity(0.03)], startPoint: .top, endPoint: .bottom),
-                    in: RoundedRectangle(cornerRadius: DockDesign.Radius.stage, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.stage, style: .continuous)
-            .strokeBorder(DockDesign.hairline, lineWidth: 1))
         .padding(.horizontal, 24)
     }
 
@@ -629,7 +624,6 @@ struct DockManagerView: View {
             Button("Delete Dock…", role: .destructive) { profileToDelete = profile.id; confirmingProfileDeletion = true }
         } label: { Image(systemName: "ellipsis") }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 30, height: 30)
-            .background(DockDesign.hover, in: RoundedRectangle(cornerRadius: DockDesign.Radius.control))
             .tint(Color.secondary).help("More").accessibilityLabel("Profile actions")
     }
 
@@ -1101,7 +1095,7 @@ private struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            DockSymbolTile(symbol: symbol, color: DockDesign.accent, size: 52)
+            Image(systemName: symbol).font(.system(size: 32, weight: .light)).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(title).font(.headline)
             Text(detail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }

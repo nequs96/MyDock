@@ -108,7 +108,7 @@ struct CommandLibrary: View {
                                 HStack(spacing: 12) {
                                     if let item = entry.item, item.type == .application {
                                         Image(nsImage: AppLauncher.icon(for: item, size: 32)).resizable().scaledToFit().frame(width: 32, height: 32)
-                                    } else { DockSymbolTile(symbol: entry.symbol, color: entry.item?.type == .widget ? WidgetPalette.accent(entry.item?.widgetKind ?? "") : DockDesign.accent, size: 30).frame(width: 32) }
+                                    } else { DockSymbolTile(symbol: entry.symbol, color: entry.item?.type == .widget ? WidgetPalette.accent(entry.item?.widgetKind ?? "") : .secondary, size: 30).frame(width: 32) }
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(entry.title).font(.system(size: 13, weight: .medium))
                                         Text(entry.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)

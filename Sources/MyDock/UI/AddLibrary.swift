@@ -88,7 +88,8 @@ struct AddLibrary: View {
         guard let item = entry.item, item.type == .widget || item.type == .application else { return false }
         return recentlyAdded.contains(identity(item)) || profile.items.contains { identity($0) == identity(item) }
     }
-    private func isSelected(_ id: String) -> Bool { keyboardNavigation && navigationEntries.indices.contains(selected) && navigationEntries[selected].id == id }
+    // Searching highlights the first result too, so Return never acts on an unmarked entry.
+    private func isSelected(_ id: String) -> Bool { (keyboardNavigation || !searchText.isEmpty) && navigationEntries.indices.contains(selected) && navigationEntries[selected].id == id }
 
     var body: some View {
         Group {
@@ -116,16 +117,16 @@ struct AddLibrary: View {
                         Picker("Widget capabilities", selection: $capabilityFilter) {
                             ForEach(WidgetDiscoveryFilter.allCases) { Text($0.rawValue).tag($0) }
                         }.frame(maxWidth: 250)
+                            .help("Permissions may depend on the action or setup you choose.")
                         Spacer()
-                        Text("Permissions may depend on the action or setup you choose.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text("Previews show example data.").font(.caption).foregroundStyle(.secondary)
                     }.padding(.horizontal, 22).padding(.bottom, 12)
                 }
                 Divider()
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
-                            if navigationEntries.isEmpty && (scan?.unreadableLocations ?? 0) == 0 && !(loading && ["All", "Applications"].contains(category)) {
+                            if navigationEntries.isEmpty && (scan?.unreadableLocations ?? 0) == 0 && !(loading && scan == nil && ["All", "Applications"].contains(category)) {
                                 emptyState(title: category == "Applications" && searchText.isEmpty ? "No applications found" : "No items found", detail: category == "Applications" && searchText.isEmpty ? "Choose an application from another location." : "Try another search, category or widget filter.", symbol: "magnifyingglass")
                             }
                             if !widgets.isEmpty {
@@ -161,7 +162,8 @@ struct AddLibrary: View {
         .frame(minWidth: 740, idealWidth: 820, maxWidth: 1040, minHeight: 500, idealHeight: 560, maxHeight: 760)
         .background(DockDesign.page)
         .task(id: refreshID) {
-            loading = true; scan = nil
+            // Keep the current list while rescanning so returning to the app does not reset the scroll position.
+            loading = true
             let result = await InstalledAppCatalog.scan()
             guard !Task.isCancelled else { return }
             scan = result; loading = false
@@ -182,8 +184,6 @@ struct AddLibrary: View {
                     .frame(height: 22)
             }.padding(.horizontal, 9).padding(.vertical, 4)
                 .background(DockDesign.input, in: RoundedRectangle(cornerRadius: DockDesign.Radius.input, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.input, style: .continuous)
-                    .strokeBorder(DockDesign.hairline, lineWidth: 1))
             VStack(spacing: 2) {
                 ForEach(categories, id: \.0) { name, symbol in
                     SidebarRow(selected: category == name) {
@@ -203,8 +203,8 @@ struct AddLibrary: View {
         let entry = Entry(id: "widget:" + widget.name, title: widget.name, detail: widget.description, symbol: widget.symbol, item: .widget(widget.name))
         return VStack(alignment: .leading, spacing: 9) {
             WidgetCardPreview(kind: widget.name, width: CGFloat(WidgetPresentationCatalog.width(for: widget.name, layout: WidgetPresentationCatalog.defaultLayout(for: widget.name))), displayScale: 1.1)
-                .frame(maxWidth: .infinity).frame(height: 78).accessibilityHidden(true)
-            Text("Example").font(.caption2).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity).frame(height: 78)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Example preview for \(widget.name)")
             itemCaption(entry)
             if !WidgetDiscovery.setupSummary(widget).isEmpty {
@@ -259,7 +259,7 @@ struct AddLibrary: View {
     private var appSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             if category == "All" && !applications.isEmpty { sectionTitle("Applications") }
-            if loading { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Finding applications…").font(.callout).foregroundStyle(.secondary) }.padding(.vertical, 24) }
+            if loading && scan == nil { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Finding applications…").font(.callout).foregroundStyle(.secondary) }.padding(.vertical, 24) }
             if let scan, scan.unreadableLocations > 0 {
                 HStack {
                     Label(scan.applications.isEmpty ? "Applications couldn’t be loaded." : "Some application locations couldn’t be loaded.", systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
@@ -311,7 +311,7 @@ struct AddLibrary: View {
     private func escape() { if !query.isEmpty { query = "" } else { close() } }
 }
 
-/// Card around a gallery entry; the keyboard selection gets an accent outline.
+/// Gallery entry: borderless until hovered; the keyboard selection gets an accent outline.
 private struct LibraryCardStyle: ViewModifier {
     var selected: Bool
     @State private var hovered = false
@@ -319,9 +319,8 @@ private struct LibraryCardStyle: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
         content.padding(12)
-            .background(DockDesign.card, in: shape)
-            .background(selected ? DockDesign.accent.opacity(0.14) : .clear, in: shape)
-            .overlay(shape.strokeBorder(selected ? DockDesign.accent : hovered ? Color.primary.opacity(0.18) : DockDesign.Outline.color(accessibility.contrast),
+            .background(selected ? DockDesign.selection : hovered ? DockDesign.hover : .clear, in: shape)
+            .overlay(shape.strokeBorder(selected ? DockDesign.accent : accessibility.contrast == .increased ? DockDesign.Outline.color(accessibility.contrast) : .clear,
                                         lineWidth: selected ? 1.5 : DockDesign.Outline.controlWidth(accessibility.contrast)))
             .onHover { hovered = $0 }
     }

@@ -226,8 +226,7 @@ struct PresetLibraryTile: View {
                 ForEach(preset.widgetKinds.prefix(2), id: \.self) { kind in
                     WidgetCardPreview(kind: kind, width: 92, displayScale: 0.6)
                 }
-            }.padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityHidden(true)
+            }.accessibilityHidden(true)
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .background(hovered ? DockDesign.hover : Color.clear, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group))
             .contentShape(Rectangle()).onHover { hovered = $0 }

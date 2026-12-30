@@ -354,9 +354,10 @@ final class MyDockAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             }
         }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(NSMenuItem(title: "Manage Docks…", action: #selector(openManager(_:)), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Manage Docks…", action: #selector(openManager(_:)), keyEquivalent: "d"))
+        menu.items.last?.keyEquivalentModifierMask = [.command, .shift]
         menu.items.last?.target = self
-        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ","))
         menu.items.last?.target = self
         menu.addItem(NSMenuItem(title: "About \(Product.name)", action: #selector(openAbout(_:)), keyEquivalent: ""))
         menu.items.last?.target = self
@@ -449,7 +450,6 @@ final class MyDockAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
             window.minSize = id == "workspace" ? NSSize(width: 780, height: 600) : size
             if id == "workspace" { window.delegate = self }
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: root.modifier(MyDockInterfaceStyle()))
             window.center()
             windows[id] = window
         }
