@@ -268,7 +268,12 @@ final class ProfileStore: ObservableObject {
         guard let original = state.profiles.first(where: { $0.id == id }) else { throw ProfileDraftMergeError.profileRemoved }
         var copy = original
         copy.id = UUID()
-        copy.name = "\(original.name) Copy"
+        let base = "\(original.name.prefix(480)) Copy"
+        copy.name = base
+        var suffix = 2
+        while state.profiles.contains(where: { $0.name.localizedCaseInsensitiveCompare(copy.name) == .orderedSame }) {
+            copy.name = "\(base) \(suffix)"; suffix += 1
+        }
         copy.createdAt = .now
         copy.items = original.items.map(copyItemForDuplication)
         var candidate = state
