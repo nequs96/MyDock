@@ -19,13 +19,14 @@ enum DockDesign {
         static let disclosure = Animation.easeOut(duration: 0.22)
     }
     enum Radius {
-        static let control: CGFloat = 8
-        static let input: CGFloat = 9
-        static let row: CGFloat = 9
-        static let group: CGFloat = 12
-        static let preview: CGFloat = 16
-        static let floating: CGFloat = 16
-        static let stage: CGFloat = 22
+        // Islands language: round controls, large soft cards.
+        static let control: CGFloat = 15
+        static let input: CGFloat = 16
+        static let row: CGFloat = 14
+        static let group: CGFloat = 22
+        static let preview: CGFloat = 24
+        static let floating: CGFloat = 24
+        static let stage: CGFloat = 28
         static let widget: CGFloat = 15
     }
     /// Keep normal outlines quiet, with stronger boundaries for Increase Contrast.
@@ -44,10 +45,10 @@ enum DockDesign {
     static let rowHeight: CGFloat = 36
     static let controlHeight: CGFloat = 30
     static let settingsWidth: CGFloat = 820
-    static let title = Font.system(size: 22, weight: .semibold)
-    static let headerTitle = Font.system(size: 20, weight: .semibold)
-    static let pageTitle = Font.system(size: 22, weight: .semibold)
-    static let sectionTitle = Font.system(size: 13, weight: .semibold)
+    static let title = Font.system(size: 28, weight: .bold, design: .rounded)
+    static let headerTitle = Font.system(size: 24, weight: .bold, design: .rounded)
+    static let pageTitle = Font.system(size: 28, weight: .bold, design: .rounded)
+    static let sectionTitle = Font.system(size: 13, weight: .bold, design: .rounded)
     static let body = Font.system(size: 13)
     static let caption = Font.system(size: 12)
     /// Follows the accent colour chosen in System Settings.
@@ -172,7 +173,14 @@ struct AppSurface: ViewModifier {
     var radius: CGFloat = DockDesign.Radius.group
     func body(content: Content) -> some View {
         content.background(DockDesign.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(contrast == .increased ? DockDesign.Outline.color(contrast) : Color.clear, lineWidth: DockDesign.Outline.controlWidth(contrast)))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DockDesign.Outline.color(contrast), lineWidth: DockDesign.Outline.controlWidth(contrast)))
+    }
+}
+
+/// A standalone capsule-shaped container, the windows' counterpart of a Dock island.
+extension View {
+    func dockIsland(padding: CGFloat = DockDesign.Space.large, radius: CGFloat = DockDesign.Radius.group) -> some View {
+        self.padding(padding).modifier(AppSurface(radius: radius))
     }
 }
 
