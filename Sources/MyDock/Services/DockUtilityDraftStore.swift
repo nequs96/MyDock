@@ -140,8 +140,9 @@ final class DockUtilityDraftStore: ObservableObject {
     @discardableResult
     func flush() -> Bool {
         saveTask?.cancel(); saveTask = nil
-        guard readable else { return false }
+        // With nothing pending there is nothing to lose, even if the old file could not be read.
         guard needsSave else { return true }
+        guard readable else { return false }
         do {
             try write(Self.encoded(drafts), fileURL)
             needsSave = false
