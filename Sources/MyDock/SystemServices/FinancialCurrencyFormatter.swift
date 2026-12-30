@@ -2,7 +2,12 @@ import Foundation
 
 enum FinancialCurrencyFormatter {
     static func majorUnits(from minorUnits: Decimal, currency: String) -> Decimal {
-        let scale = Decimal(exponent(for: currency) == 0 ? 1 : 100)
+        let scale: Decimal
+        switch exponent(for: currency) {
+        case 0: scale = 1
+        case 3: scale = 1_000
+        default: scale = 100
+        }
         var amount = minorUnits
         var divisor = scale
         var result = Decimal.zero
@@ -17,6 +22,7 @@ enum FinancialCurrencyFormatter {
     private static func exponent(for currency: String) -> Int {
         switch currency.uppercased() {
         case "BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "VND", "VUV", "XAF", "XOF", "XPF": 0
+        case "BHD", "JOD", "KWD", "OMR", "TND": 3
         default: 2
         }
     }
