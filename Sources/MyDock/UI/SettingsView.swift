@@ -446,6 +446,12 @@ struct SettingsView: View {
                     }
                     visualStyleControls
                 }
+                DockStyleSettingsSections(
+                    settings: appearanceSettings,
+                    magnificationEnabled: store.state.settings.magnificationEnabled,
+                    setMagnification: { enabled in store.updateSettings { $0.magnificationEnabled = enabled } },
+                    update: { change in updateAppearance(immediately: false, change) },
+                    editingChanged: appearanceSliderEditingChanged)
                 }.padding(DockDesign.Space.page).frame(maxWidth: DockDesign.settingsWidth).frame(maxWidth: .infinity, alignment: .leading)
             }
             } else if selectedPage == .behavior {
@@ -540,6 +546,7 @@ struct SettingsView: View {
                     }
                     Text("Used when the Dock appears or hides. Reduce Motion in macOS turns these effects off.")
                         .font(.caption).foregroundStyle(.secondary)
+                    animationSpeedControl
                     Button("Preview animation", systemImage: "play.fill") {
                         NotificationCenter.default.post(name: CustomDockWindowController.animationPreviewNotification, object: store)
                     }.disabled(!store.state.settings.dockAnimationsEnabled || store.state.settings.setupMode == .nativeOnly || store.activeCustomProfile == nil)
@@ -772,6 +779,21 @@ struct SettingsView: View {
         }
     }
 
+    private var animationSpeedControl: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("Animation speed")
+                Spacer()
+                Text(String(format: "%.2f×", store.state.settings.dockAnimationSpeed)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            Slider(value: Binding(get: { store.state.settings.dockAnimationSpeed },
+                                  set: { value in store.updateSettings { $0.dockAnimationSpeed = value } }),
+                   in: DockAppearanceBounds.animationSpeed, step: 0.25)
+                .accessibilityLabel("Animation speed")
+        }
+        .disabled(!store.state.settings.dockAnimationsEnabled)
+    }
+
     private func integrationSummary(_ title: String, symbol: String, connected: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 24)
@@ -788,7 +810,9 @@ struct SettingsView: View {
 
     private var appearancePreview: some View {
         var profile = appearanceProfileID.flatMap { id in store.customProfiles.first { $0.id == id } }
-            ?? DockProfile(name: "Preview", kind: .custom, items: [.widget("Clock"), .widget("Weather"), .widget("Sticky Note")])
+            ?? DockProfile(name: "Preview", kind: .custom, items: [
+                .application(at: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")),
+                .widget("Clock"), .widget("Weather"), .widget("Sticky Note")])
         profile.appearance = ProfileAppearance(settings: appearanceSettings)
         return DockLayoutPreview(store: store, profile: profile, maximumSideLength: 180, usesLiveData: false)
             .accessibilityLabel("Dock appearance preview, sample data")
@@ -927,6 +951,9 @@ struct SettingsView: View {
                     $0.customDockWidgetStyle = .cards
                     $0.showWidgetLabels = true
                     $0.customDockMaterial = .frosted
+                    $0.customDockTheme = .system
+                    $0.customDockGlassOpacity = 0
+                    $0.customDockStyle = DockStyleOptions()
                 }
             }
             .font(.caption)

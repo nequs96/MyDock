@@ -179,11 +179,11 @@ enum RuntimeDockApplications {
 
 enum DockContinuousMagnification {
     static func scale(center: CGFloat, pointer: CGFloat?, radius: CGFloat, isWidget: Bool,
-                      enabled: Bool, reduceMotion: Bool) -> CGFloat {
+                      enabled: Bool, reduceMotion: Bool, amount: CGFloat = 0.38) -> CGFloat {
         guard enabled, !reduceMotion, let pointer, radius > 0 else { return 1 }
         let proximity = max(0, 1 - abs(center - pointer) / radius)
         let wave = (1 - cos(proximity * .pi)) / 2
-        return 1 + wave * (isWidget ? 0.20 : 0.38)
+        return 1 + wave * amount * (isWidget ? 0.20 / 0.38 : 1)
     }
 }
 
@@ -211,8 +211,11 @@ enum DockPanelMotion {
     static func scale(visible: Bool, style: DockAnimationStyle) -> CGFloat {
         style == .grow && !visible ? 0.94 : 1
     }
-    static func duration(visible: Bool, enabled: Bool, reduceMotion: Bool) -> Double {
-        enabled && !reduceMotion ? (visible ? 0.20 : 0.14) : 0
+    static func duration(visible: Bool, enabled: Bool, reduceMotion: Bool, speed: Double = 1) -> Double {
+        guard enabled, !reduceMotion else { return 0 }
+        let range = DockAppearanceBounds.animationSpeed
+        let rate = speed.isFinite ? min(max(speed, range.lowerBound), range.upperBound) : 1
+        return (visible ? 0.20 : 0.14) / rate
     }
     static func transitionFrame(from frame: NSRect, position: DockPosition, style: DockAnimationStyle) -> NSRect {
         switch style {

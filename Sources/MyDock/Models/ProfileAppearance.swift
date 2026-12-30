@@ -4,6 +4,96 @@ enum DockAppearanceBounds {
     static let itemSpacing: ClosedRange<Double> = 0...30
     static let cornerRadius: ClosedRange<Double> = 0...50
     static let tintStrength: ClosedRange<Double> = 0...0.5
+    static let backgroundOpacity: ClosedRange<Double> = 0.2...1
+    static let borderWidth: ClosedRange<Double> = 0...4
+    static let borderOpacity: ClosedRange<Double> = 0...1
+    static let padding: ClosedRange<Double> = 6...24
+    static let magnificationAmount: ClosedRange<Double> = 0.1...0.8
+    static let animationSpeed: ClosedRange<Double> = 0.5...2
+}
+
+/// How a running application is marked underneath (or beside) its tile.
+enum DockIndicatorStyle: String, Codable, CaseIterable, Identifiable {
+    case off, dot, bar
+    var id: String { rawValue }
+    var title: String { switch self { case .off: "None"; case .dot: "Dot"; case .bar: "Bar" } }
+}
+
+/// Finer surface and item styling. Every default reproduces the original Dock look, so
+/// settings and appearance snapshots saved by older builds are unchanged.
+struct DockStyleOptions: Codable, Hashable {
+    /// `#RRGGBB` background tint. Nil follows the Dock's color.
+    var tintHex: String?
+    var backgroundOpacity: Double = 1
+    var borderWidth: Double = 1
+    var borderOpacity: Double = 0.08
+    var shadow = false
+    var padding: Double = 11
+    var indicator: DockIndicatorStyle = .off
+    var showItemLabels = false
+    var magnificationAmount: Double = 0.38
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func number(_ key: CodingKeys, _ fallback: Double, _ range: ClosedRange<Double>) throws -> Double {
+            guard let value = try values.decodeIfPresent(Double.self, forKey: key), value.isFinite else { return fallback }
+            return min(max(value, range.lowerBound), range.upperBound)
+        }
+        let hex = try values.decodeIfPresent(String.self, forKey: .tintHex)
+        tintHex = hex.flatMap { HexColor.components($0) == nil ? nil : $0 }
+        backgroundOpacity = try number(.backgroundOpacity, 1, DockAppearanceBounds.backgroundOpacity)
+        borderWidth = try number(.borderWidth, 1, DockAppearanceBounds.borderWidth)
+        borderOpacity = try number(.borderOpacity, 0.08, DockAppearanceBounds.borderOpacity)
+        shadow = try values.decodeIfPresent(Bool.self, forKey: .shadow) ?? false
+        padding = try number(.padding, 11, DockAppearanceBounds.padding)
+        indicator = (try? values.decodeIfPresent(DockIndicatorStyle.self, forKey: .indicator)) ?? .off
+        showItemLabels = try values.decodeIfPresent(Bool.self, forKey: .showItemLabels) ?? false
+        magnificationAmount = try number(.magnificationAmount, 0.38, DockAppearanceBounds.magnificationAmount)
+    }
+
+    var isValid: Bool {
+        let checks: [(Double, ClosedRange<Double>)] = [
+            (backgroundOpacity, DockAppearanceBounds.backgroundOpacity), (borderWidth, DockAppearanceBounds.borderWidth),
+            (borderOpacity, DockAppearanceBounds.borderOpacity), (padding, DockAppearanceBounds.padding),
+            (magnificationAmount, DockAppearanceBounds.magnificationAmount)
+        ]
+        return checks.allSatisfy { $0.0.isFinite && $0.1.contains($0.0) }
+            && (tintHex.map { HexColor.components($0) != nil } ?? true)
+    }
+}
+
+/// One-click surface shapes. They leave material, colors and item options alone.
+enum DockShapePreset: String, CaseIterable, Identifiable {
+    case classic, pill, outlined, floating, flat
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+
+    private var values: (radius: Double, padding: Double, width: Double, opacity: Double, shadow: Bool) {
+        switch self {
+        case .classic: (24, 11, 1, 0.08, false)
+        case .pill: (50, 11, 1, 0.12, false)
+        case .outlined: (16, 11, 2, 0.35, false)
+        case .floating: (22, 13, 1, 0.12, true)
+        case .flat: (6, 9, 0, 0, false)
+        }
+    }
+
+    func apply(to settings: inout AppSettings) {
+        let v = values
+        settings.customDockCornerRadius = v.radius
+        settings.customDockStyle.padding = v.padding
+        settings.customDockStyle.borderWidth = v.width
+        settings.customDockStyle.borderOpacity = v.opacity
+        settings.customDockStyle.shadow = v.shadow
+    }
+
+    func matches(_ settings: AppSettings) -> Bool {
+        var copy = settings
+        apply(to: &copy)
+        return copy.customDockCornerRadius == settings.customDockCornerRadius && copy.customDockStyle == settings.customDockStyle
+    }
 }
 
 /// A profile either inherits global appearance or stores its own appearance snapshot.
@@ -18,6 +108,7 @@ struct ProfileAppearance: Codable, Hashable {
     var showWidgetLabels: Bool
     // Optional for appearance snapshots saved by older builds.
     var glassOpacity: Double?
+    var style: DockStyleOptions?
 
     init(settings: AppSettings) {
         material = settings.customDockMaterial
@@ -29,6 +120,7 @@ struct ProfileAppearance: Codable, Hashable {
         widgetStyle = settings.customDockWidgetStyle
         showWidgetLabels = settings.showWidgetLabels
         glassOpacity = settings.customDockGlassOpacity
+        style = settings.customDockStyle
     }
 
     func applying(to global: AppSettings) -> AppSettings {
@@ -42,6 +134,7 @@ struct ProfileAppearance: Codable, Hashable {
         result.customDockWidgetStyle = widgetStyle
         result.showWidgetLabels = showWidgetLabels
         result.customDockGlassOpacity = glassOpacity ?? 0
+        result.customDockStyle = style ?? DockStyleOptions()
         return result
     }
 
@@ -50,7 +143,7 @@ struct ProfileAppearance: Codable, Hashable {
         guard size.isFinite, (0.65...1.5).contains(size), spacing.isFinite, DockAppearanceBounds.itemSpacing.contains(spacing),
               cornerRadius.isFinite, DockAppearanceBounds.cornerRadius.contains(cornerRadius),
               tintStrength.isFinite, DockAppearanceBounds.tintStrength.contains(tintStrength),
-              opacity.isFinite, (0...1).contains(opacity) else {
+              opacity.isFinite, (0...1).contains(opacity), style?.isValid ?? true else {
             throw ProfileValidationError.invalid("appearance values are outside supported limits")
         }
     }

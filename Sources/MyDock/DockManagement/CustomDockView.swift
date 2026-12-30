@@ -69,6 +69,7 @@ struct CustomDockView: View {
     private var systemTrashItem: DockItem { DockRenderModel.systemTrash }
     @State private var hoverPosition: CGFloat?
     @State private var runtimeApplications: [DockItem] = []
+    @State private var runningApplicationURLs: Set<URL> = []
     @State private var hoveredItemID: UUID?
     @State private var longPressTriggeredItemID: UUID?
     @State private var resizeStartSize: CGFloat?
@@ -287,7 +288,9 @@ struct CustomDockView: View {
         let size = CGFloat(min(max(settings.customDockSize, 0.65), 1.5))
         GeometryReader { geometry in
             let contentLength = estimatedContentLength(size: size)
-            let viewportLength = max(0, (horizontal ? geometry.size.width : geometry.size.height) - (settings.magnificationEnabled ? 32 : 22) * size)
+            let surfacePadding = DockSurfaceMetrics.padding(settings: settings, scale: size)
+            let hoverInset = max(32, DockSurfaceMetrics.magnificationHeadroom(settings: settings) + 10) * size
+            let viewportLength = max(0, (horizontal ? geometry.size.width : geometry.size.height) - 2 * surfacePadding)
             let needsJumpControls = DockOverflowPolicy.needsJumpControls(contentLength: contentLength,
                                                                          viewportLength: viewportLength)
             ScrollViewReader { proxy in
@@ -304,7 +307,7 @@ struct CustomDockView: View {
                             .scrollDisabled(popouts.anchorID != nil)
                             .scrollIndicators(.hidden)
                             .modifier(SizeBasedScrollBounce())
-                            .modifier(DockScrollClip(horizontal: true, hoverInset: 32 * size))
+                            .modifier(DockScrollClip(horizontal: true, hoverInset: hoverInset))
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: true, toEnd: true, size: size) }
                         }
                     } else {
@@ -319,16 +322,18 @@ struct CustomDockView: View {
                             .scrollDisabled(popouts.anchorID != nil)
                             .scrollIndicators(.hidden)
                             .modifier(SizeBasedScrollBounce())
-                            .modifier(DockScrollClip(horizontal: false, hoverInset: 32 * size))
+                            .modifier(DockScrollClip(horizontal: false, hoverInset: hoverInset))
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: false, toEnd: true, size: size) }
                         }
                     }
                 }
-                .padding((settings.magnificationEnabled ? 16 : 11) * size)
+                .padding(surfacePadding)
             }
         }
         .background {
+            // The live panel uses the native window shadow; the preview has no window.
             DockMaterialSurface(settings: settings, color: profileColor)
+                .shadow(color: .black.opacity(isPreview && settings.customDockStyle.shadow ? 0.28 : 0), radius: 8, y: 4)
         }
         .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.transform, value: profile.id)
         .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.reorder, value: profile.items.map(\.id))
@@ -349,12 +354,12 @@ struct CustomDockView: View {
                 .hidden()
                 .accessibilityHidden(true) }
         }
-        .onAppear { if !isPreview || usesLivePreviewData { runtimeApplications = RuntimeDockApplications.items() } }
+        .onAppear { if !isPreview || usesLivePreviewData { refreshRunningApplications() } }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
-            if !isPreview || usesLivePreviewData { runtimeApplications = RuntimeDockApplications.items() }
+            if !isPreview || usesLivePreviewData { refreshRunningApplications() }
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
-            if !isPreview || usesLivePreviewData { runtimeApplications = RuntimeDockApplications.items() }
+            if !isPreview || usesLivePreviewData { refreshRunningApplications() }
         }
         .onChange(of: profile.items) { _ in reconcilePopouts() }
         .onChange(of: settings.showTrash) { _ in reconcilePopouts() }
@@ -368,6 +373,48 @@ struct CustomDockView: View {
             Button("OK", role: .cancel) { linkIconMessage = nil }
         } message: {
             Text(linkIconMessage ?? "")
+        }
+    }
+
+    private func refreshRunningApplications() {
+        runtimeApplications = RuntimeDockApplications.items()
+        runningApplicationURLs = Set(runtimeApplications.compactMap { $0.url.map(InstalledApplicationIdentity.normalizedURL) })
+    }
+
+    private func showsRunningIndicator(_ item: DockItem) -> Bool {
+        guard settings.customDockStyle.indicator != .off, item.type == .application else { return false }
+        // A sample preview has no running apps, so mark its first one to show the style.
+        if isPreview && !usesLivePreviewData { return profile.items.first(where: { $0.type == .application })?.id == item.id }
+        return item.url.map { runningApplicationURLs.contains(InstalledApplicationIdentity.normalizedURL($0)) } ?? false
+    }
+
+    private var indicatorAlignment: Alignment {
+        switch settings.customDockPosition {
+        case .bottom: .bottom
+        case .left: .leading
+        case .right: .trailing
+        }
+    }
+
+    private func runningIndicator(scale: CGFloat) -> some View {
+        let horizontal = settings.customDockPosition == .bottom
+        let long = (settings.customDockStyle.indicator == .bar ? 14 : 4) * scale
+        let thin = (settings.customDockStyle.indicator == .bar ? 3 : 4) * scale
+        return Capsule().fill(Color.primary.opacity(0.75))
+            .frame(width: horizontal ? long : thin, height: horizontal ? thin : long)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func itemIcon(_ item: DockItem, size iconSize: CGFloat) -> some View {
+        if item.type == .folder {
+            folderIconView(item, size: iconSize)
+        } else if item.type == .file, item.url != nil {
+            DockFileThumbnailView(item: item, size: iconSize)
+        } else if item.type == .application {
+            DockApplicationIconView(item: item, size: iconSize)
+        } else {
+            Image(nsImage: AppLauncher.icon(for: item, size: iconSize))
+                .resizable().scaledToFit().frame(width: iconSize, height: iconSize)
         }
     }
 
@@ -546,9 +593,9 @@ struct CustomDockView: View {
                     WidgetCompactView(store: store, item: item, profileID: profile.id, sampleMode: isPreview && !usesLivePreviewData, presentationSettings: settings)
                         .scaleEffect(size)
                         .frame(width: tileWidth, height: 54 * size)
-                } else if item.type == .folder && item.showsFolderLabel {
+                } else if (item.type == .folder && item.showsFolderLabel) || settings.customDockStyle.showItemLabels {
                     VStack(spacing: 0) {
-                        folderIconView(item, size: 40 * size)
+                        itemIcon(item, size: 40 * size)
                         Text(item.displayName)
                             .font(.system(size: 8 * size, weight: .medium))
                             .lineLimit(1)
@@ -557,24 +604,16 @@ struct CustomDockView: View {
                     }
                     .frame(width: tileWidth, height: 54 * size)
                 } else {
-                    Group {
-                        if item.type == .folder {
-                            folderIconView(item, size: 48 * size)
-                        } else if item.type == .file, item.url != nil {
-                            DockFileThumbnailView(item: item, size: 48 * size)
-                        } else if item.type == .application {
-                            DockApplicationIconView(item: item, size: 48 * size)
-                        } else {
-                            Image(nsImage: AppLauncher.icon(for: item, size: 48 * size))
-                                .resizable().scaledToFit().frame(width: 48 * size, height: 48 * size)
-                        }
-                    }
+                    itemIcon(item, size: 48 * size)
                     .frame(width: 48 * size, height: 48 * size)
                     .padding(3 * size)
                 }
             }
             .frame(width: tileWidth, height: 54 * size)
             .background(popouts.tabIDs.contains(item.id) ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 13 * size))
+            .overlay(alignment: indicatorAlignment) {
+                if showsRunningIndicator(item) { runningIndicator(scale: size) }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if AppLauncher.isMissingTarget(item) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -603,6 +642,7 @@ struct CustomDockView: View {
                 }
             }
             .help(AppLauncher.isMissingTarget(item) ? "\(item.displayName) · Saved location unavailable" : item.displayName)
+            .accessibilityValue(showsRunningIndicator(item) ? "Running" : "")
         }
         .buttonStyle(.plain)
         .accessibilityHint(AppLauncher.isMissingTarget(item)
@@ -827,7 +867,8 @@ struct CustomDockView: View {
         let scale = CGFloat(settings.customDockSize)
         guard !isPreview, popouts.anchorID == nil else { return 1 }
         return DockContinuousMagnification.scale(center: center, pointer: hoverPosition, radius: 150 * scale,
-            isWidget: isWidget, enabled: settings.magnificationEnabled, reduceMotion: accessibility.reduceMotion)
+            isWidget: isWidget, enabled: settings.magnificationEnabled, reduceMotion: accessibility.reduceMotion,
+            amount: CGFloat(settings.customDockStyle.magnificationAmount))
     }
 
     private func handleTypedDrop(_ values: [DockDragPayload], before targetID: UUID?, unpin: Bool = false) -> Bool {
