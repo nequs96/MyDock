@@ -12,7 +12,13 @@ enum DockSurfaceMetrics {
         return (CGFloat(settings.customDockStyle.padding) + magnified) * scale
     }
     static func crossLength(settings: AppSettings, scale: CGFloat) -> CGFloat {
-        (54 + magnificationHeadroom(settings: settings) + 2 * CGFloat(settings.customDockStyle.padding)) * scale
+        let headroom = magnificationHeadroom(settings: settings)
+        let padding = CGFloat(settings.customDockStyle.padding)
+        // Tiles sit centered but grow only toward the desktop, so each side's gap must hold the whole
+        // growth. Strong magnification otherwise clips at the panel edge; an icon's own margin absorbs 2 pt.
+        let growth = settings.magnificationEnabled ? 54 * CGFloat(settings.customDockStyle.magnificationAmount) : 0
+        let shortfall = max(0, growth - headroom / 2 - padding - 2).rounded(.up)
+        return (54 + headroom + 2 * (padding + shortfall)) * scale
     }
     static func placementArea(frame: NSRect, visibleFrame: NSRect, mode: SetupMode) -> NSRect {
         guard mode == .customMain else { return visibleFrame }
