@@ -311,14 +311,14 @@ struct CustomDockView: View {
                     if horizontal {
                         HStack(spacing: needsJumpControls ? 4 * size : 0) {
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: true, toEnd: false, size: size) }
-                            DockScrollView(.horizontal) {
+                            DockScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(spacing: CGFloat(settings.customDockItemSpacing) * size) { itemViews(model: model, horizontal: true, size: size) }
                                     .coordinateSpace(name: "dockItems")
                                     .onContinuousHover(coordinateSpace: .named("dockItems")) { phase in updateHover(phase, horizontal: true) }
                                     .padding(.horizontal, 1)
                             }
                             .scrollDisabled(popouts.anchorID != nil)
-                            .scrollIndicators(.hidden)
+                            .scrollIndicators(.never)
                             .modifier(SizeBasedScrollBounce())
                             .modifier(DockScrollClip(horizontal: true, hoverInset: hoverInset))
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: true, toEnd: true, size: size) }
@@ -326,14 +326,14 @@ struct CustomDockView: View {
                     } else {
                         VStack(spacing: needsJumpControls ? 4 * size : 0) {
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: false, toEnd: false, size: size) }
-                            DockScrollView(.vertical) {
+                            DockScrollView(.vertical, showsIndicators: false) {
                                 LazyVStack(spacing: CGFloat(settings.customDockItemSpacing) * size) { itemViews(model: model, horizontal: false, size: size) }
                                     .coordinateSpace(name: "dockItems")
                                     .onContinuousHover(coordinateSpace: .named("dockItems")) { phase in updateHover(phase, horizontal: false) }
                                     .padding(.vertical, 1)
                             }
                             .scrollDisabled(popouts.anchorID != nil)
-                            .scrollIndicators(.hidden)
+                            .scrollIndicators(.never)
                             .modifier(SizeBasedScrollBounce())
                             .modifier(DockScrollClip(horizontal: false, hoverInset: hoverInset))
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: false, toEnd: true, size: size) }
