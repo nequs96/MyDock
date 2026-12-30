@@ -1,5 +1,11 @@
 # Canonical MyDock development baseline
 
+## CI validation — 30 December 2026 (source newer than the local baseline below)
+
+Branch `claude/compassionate-faraday-hwg85o`, commit `c973a0c` (minimalist redesign, new Dock customization, fixes, performance changes). GitHub Actions run `52741800434`, job `validate (macos-26)`: **531 tests in 68 suites passed**, universal and Xcode builds succeeded. The `macos-15` jobs fail at "Verify SDK" (SDK 26 required).
+
+Not done: no local canonical build or launch, no visual, native or performance verification. The record below is the older, separately dated local baseline.
+
 Recorded on **4 October 2026**, after the remaining-work wave that followed the [completion handoff](history/CLAUDE_COMPLETION_HANDOFF_2026-10-04.md). Source remains in `Sources/MyDock/`. The canonical app remains **`build/MyDock.app`**. It was built from the integrated tree whose last code commit is `78fc9a4`. Per-item outcomes are in [the execution ledger](history/EXECUTION_LEDGER_2026-10-03.md), section "Remaining-work resumption".
 
 ## What this baseline adds

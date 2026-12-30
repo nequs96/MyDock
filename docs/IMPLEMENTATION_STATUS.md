@@ -1,5 +1,9 @@
 # MyDock implementation and acceptance status
 
+## Redesign and fixes — 30 December 2026 (CI only)
+
+Minimalist redesign, new Dock customization options, bug fixes and performance changes pass CI on macOS 26 (see [RELEASE_AUDIT.md](RELEASE_AUDIT.md)). Visual, native and performance acceptance on a Mac remain open.
+
 ## Remaining-work wave — 4 October 2026 (current)
 
 After the completion handoff, the remaining authorized engineering work is done:
