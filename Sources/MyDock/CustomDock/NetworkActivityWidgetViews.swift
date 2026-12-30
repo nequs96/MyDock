@@ -126,24 +126,22 @@ private struct NetworkActivityPopoutWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                rateCard(title: "Download", value: aggregate(\.receivedBytesPerSecond), history: monitor.downloadHistory, color: .primary, symbol: "arrow.down")
+                rateCard(title: "Upload", value: aggregate(\.sentBytesPerSecond), history: monitor.uploadHistory, color: .secondary, symbol: "arrow.up")
+            }
             HStack {
-                Text("Network Activity").font(.headline)
+                if let updatedAt = monitor.updatedAt {
+                    Text("Sampled \(updatedAt.formatted(date: .omitted, time: .shortened)) · 4-second interval while visible")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Refresh") { monitor.refreshNow() }
             }
-            HStack(spacing: 10) {
-                rateCard(title: "Download", value: aggregate(\.receivedBytesPerSecond), history: monitor.downloadHistory, color: .blue, symbol: "arrow.down")
-                rateCard(title: "Upload", value: aggregate(\.sentBytesPerSecond), history: monitor.uploadHistory, color: .purple, symbol: "arrow.up")
-            }
-            if let updatedAt = monitor.updatedAt {
-                Text("Sampled \(updatedAt.formatted(date: .omitted, time: .shortened)) · 4-second interval while visible")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             Divider()
-            Text("Interfaces").font(.headline)
+            Text("Interfaces").font(DockDesign.sectionTitle)
             if monitor.interfaces.isEmpty {
-                Label("No active network interfaces", systemImage: "network.slash")
-                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 70)
+                WidgetEmptyState(symbol: "network.slash", title: "No active network interfaces", minHeight: 70)
             } else {
                 DockScrollView {
                     LazyVStack(spacing: 6) {
@@ -163,12 +161,12 @@ private struct NetworkActivityPopoutWidgetView: View {
     private func rateCard(title: String, value: String, history: [Double], color: Color, symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.system(.callout, design: .rounded).weight(.semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
-            NetworkRateSparkline(values: history, color: color).frame(height: 26)
+            Text(value).font(WidgetStyle.value.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
+            NetworkRateSparkline(values: history, color: color).frame(height: 26).accessibilityHidden(true)
         }
-        .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 9))
+        .widgetInset()
+        .accessibilityElement(children: .combine)
     }
 
     private func interfaceRow(_ interface: NetworkInterfaceRate) -> some View {
@@ -185,8 +183,7 @@ private struct NetworkActivityPopoutWidgetView: View {
                     .font(.caption2.monospaced()).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
             }
         }
-        .padding(8)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+        .widgetInset(padding: 10)
     }
 
     private func aggregate(_ keyPath: KeyPath<NetworkInterfaceRate, Double?>) -> String {

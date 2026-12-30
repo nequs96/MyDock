@@ -41,16 +41,17 @@ private struct AILimitsCompactView: View {
     @Environment(\.dockWidgetContentWidth) private var width
     @Environment(\.widgetLayout) private var layout
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            WidgetHeader(kind: "AI Limits", title: selectedProvider?.shortName ?? "AI Limits")
+        VStack(alignment: width <= 54 ? .center : .leading, spacing: 3) {
+            if width <= 54 { Text(selectedProvider?.shortName ?? "AI").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) }
+            else { WidgetHeader(kind: "AI Limits", title: selectedProvider?.shortName ?? "AI Limits") }
             if let provider = selectedProvider, let window = configuration.aiLimitsSnapshot?.reading(for: provider)?.windows.first {
-                MetricText(value: compactPercent(window, mode: configuration.aiLimitsRepresentation), unit: configuration.aiLimitsRepresentation == .remaining ? "left" : "used", size: 19)
-                if layout == .standard { Text(window.name).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
+                MetricText(value: compactPercent(window, mode: configuration.aiLimitsRepresentation), unit: width <= 54 ? "" : configuration.aiLimitsRepresentation == .remaining ? "left" : "used", size: width <= 54 ? 15 : 19)
+                if layout == .standard && width > 54 { Text(window.name).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
                 if let percent = configuration.aiLimitsRepresentation == .remaining ? window.remainingPercent : window.usedPercent {
-                    UsageBar(fraction: Double(percent) / 100, color: WidgetPalette.accent("AI Limits"))
+                    UsageBar(fraction: Double(percent) / 100, color: isNearLimit(window) ? .orange : .primary)
                 }
-            } else { Text("Set up").font(.system(size: 13, weight: .medium)) }
-        }.padding(.horizontal, 9).frame(width: width, height: 54)
+            } else { Text("Set up").font(.system(size: width <= 54 ? 10 : 13, weight: .medium)) }
+        }.padding(.horizontal, width <= 54 ? 5 : 9).frame(width: width, height: 54)
             .help("AI Limits · Open to see provider windows")
             .overlay(alignment: .topTrailing) {
                 if let provider = selectedProvider, configuration.aiLimitsSnapshot?.reading(for: provider)?.lastRefreshError != nil {
@@ -85,20 +86,16 @@ private struct AILimitsPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 8) {
-                Image(systemName: "gauge.with.dots.needle.67percent").foregroundStyle(.cyan)
-                Text("AI Limits").font(.headline)
-                Spacer()
-                Button("Refresh") { Task { await refresh() } }.disabled(isRefreshing)
-                if isRefreshing { ProgressView().controlSize(.small) }
-            }
-
             ForEach(orderedProviders.filter { configuration.aiLimitsVisibleProviders.contains($0) && ($0 == .codex || $0 == .claude) }) { provider in
                 AIAccountConnectionView(provider: provider, allowsAccountActions: store.allowsSystemChanges,
                                         showsLimitsSetup: true, refresh: { await refresh() })
             }
-            controls
-            Divider()
+            HStack(spacing: 8) {
+                Text("Usage windows").font(DockDesign.sectionTitle)
+                Spacer()
+                if isRefreshing { ProgressView().controlSize(.small) }
+                Button("Refresh") { Task { await refresh() } }.disabled(isRefreshing)
+            }
             if visibleReadings.isEmpty {
                 Text(configuration.aiLimitsVisibleProviders.isEmpty
                      ? "Turn on a provider to show its usage window here."
@@ -107,13 +104,12 @@ private struct AILimitsPopoutView: View {
             } else {
                 ForEach(visibleReadings) { reading in providerSection(reading) }
             }
-            if let fetchedAt = configuration.aiLimitsSnapshot?.fetchedAt {
-                Label("Last refresh \(fetchedAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "clock")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
+            WidgetDisclosure(title: "Display options") { controls }
             DataSourceProvenanceView(provenance: .aiLimits(snapshot: configuration.aiLimitsSnapshot))
-            Text("A dash means unavailable. MyDock reads Codex's local app-server rate-limit API without starting a task. It does not infer percentages or refresh limits by spending model tokens.")
-                .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            WidgetDisclosure(title: "About these readings") {
+                Text("A dash means unavailable. MyDock reads Codex's local app-server rate-limit API without starting a task. It does not infer percentages or refresh limits by spending model tokens.")
+                    .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(width: 375, alignment: .leading)
         .frame(minHeight: 220, alignment: .topLeading)
@@ -200,12 +196,11 @@ private struct AILimitsPopoutView: View {
                 Spacer()
                 if let plan = reading.plan { Text(plan.capitalized).font(.caption2).foregroundStyle(.secondary) }
                 if reading.lastRefreshError != nil { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Stale: refresh failed, last successful reading shown") }
-                else if reading.availability == .available { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                else if reading.availability == .available { Image(systemName: "checkmark.circle").foregroundStyle(.secondary).accessibilityLabel("Available") }
                 else { Text("—").foregroundStyle(.secondary) }
             }
             if let error = reading.lastRefreshError {
-                Label(AILimitsStalePresentation.message(updatedAt: reading.updatedAt, error: error), systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                WidgetNotice(message: AILimitsStalePresentation.message(updatedAt: reading.updatedAt, error: error))
             }
             if let identity = reading.verifiedAccountIdentity {
                 Text("Verified account: " + identity).font(.caption2).foregroundStyle(.secondary)
@@ -245,8 +240,7 @@ private struct AILimitsPopoutView: View {
                     .font(.caption2).foregroundStyle(.tertiary)
             }
         }
-        .padding(9)
-        .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 10))
+        .widgetInset(padding: 10)
     }
 
     @ViewBuilder
@@ -270,13 +264,12 @@ private struct AILimitsPopoutView: View {
                     HStack { Text(configuration.aiLimitsRepresentation.title); Spacer(); Text("\(percent)%").monospacedDigit() }
                         .font(.caption2).foregroundStyle(.secondary)
                 case .bars:
-                    ProgressView(value: Double(visualPercent ?? 0), total: 100)
-                        .tint((visualPercent ?? 0) > 90 ? .orange : .cyan)
+                    UsageBar(fraction: Double(visualPercent ?? 0) / 100, color: isNearLimit(window) ? .orange : .primary)
                 case .rings:
                     HStack(spacing: 8) {
                         ZStack {
                             Circle().stroke(.quaternary, lineWidth: 4)
-                            Circle().trim(from: 0, to: Double(visualPercent ?? 0) / 100).stroke((visualPercent ?? 0) > 90 ? .orange : .cyan,
+                            Circle().trim(from: 0, to: Double(visualPercent ?? 0) / 100).stroke(isNearLimit(window) ? Color.orange : .primary.opacity(0.7),
                                                                                    style: StrokeStyle(lineWidth: 4, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                             Text("\(percent)").font(.system(size: 8, weight: .semibold, design: .rounded).monospacedDigit())
@@ -372,7 +365,7 @@ struct AIActivityCompactView: View {
                     if let secondary { Text(secondary).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 if let snapshot, snapshot.available, snapshot.points.count > 1 {
-                    MicroSparkline(values: snapshot.points.map { Double($0.totalTokens) }, color: WidgetPalette.accent("AI Activity")).frame(height: 8)
+                    MicroSparkline(values: snapshot.points.map { Double($0.totalTokens) }).frame(height: 8)
                 }
             } else {
                 MetricText(value: value, unit: width > 54 && snapshot?.available == true ? "tokens" : "", size: layout == .compact ? 18 : 19)
@@ -568,7 +561,7 @@ private struct AIActivitySummary: View {
             metric("Sessions", value: AIActivityFormatting.tokens(Int64(s.totals.sessions)))
                 .help("Distinct local sessions with activity in \(s.range.activityDescription). Daily counts count each session once per day.")
             metric("Tool calls", value: AIActivityFormatting.tokens(Int64(s.totals.toolCalls)))
-        }.padding(14).background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: 14))
+        }.widgetInset(padding: 14)
     }
     private func metric(_ title: String, value: String, primary: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -650,6 +643,13 @@ private extension AIProvider {
         case .antigravity: "Antigrav."
         }
     }
+}
+
+/// Ten percent or less of the quota is left, however the number is displayed.
+private func isNearLimit(_ window: AILimitWindow) -> Bool {
+    if let used = window.usedPercent { return used >= 90 }
+    if let remaining = window.remainingPercent { return remaining <= 10 }
+    return false
 }
 
 private func limitLabel(_ window: AILimitWindow, mode: AIUsageRepresentation) -> String {

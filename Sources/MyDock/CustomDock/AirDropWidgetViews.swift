@@ -21,8 +21,8 @@ private struct AirDropCompactTile: View {
         ZStack {
             HStack(spacing: 7) {
                 Image(systemName: WidgetRegistry.airDropSymbol)
-                    .font(.system(size: width > 54 ? 21 : 25, weight: .medium))
-                    .foregroundStyle(.tint)
+                    .font(.system(size: width > 54 ? 21 : 25, weight: .regular))
+                    .foregroundStyle(.primary)
                 if width > 54 {
                     Text("AirDrop").font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -32,17 +32,17 @@ private struct AirDropCompactTile: View {
                 .allowsHitTesting(false)
 
             if isDropTargeted {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: DockDesign.Radius.widget, style: .continuous)
                     .fill(Color.accentColor.opacity(0.18))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: DockDesign.Radius.widget, style: .continuous)
                             .strokeBorder(Color.accentColor, lineWidth: 1.5)
                     }
                     .allowsHitTesting(false)
             }
         }
         .frame(width: width, height: 54)
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: DockDesign.Radius.widget, style: .continuous))
         .onDrop(of: [UTType.fileURL, UTType.url], isTargeted: $isDropTargeted, perform: shareDroppedItems)
         .help("Drop files or links to share with AirDrop")
         .accessibilityLabel("AirDrop")
@@ -155,7 +155,7 @@ private struct AirDropPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Share with AirDrop").font(.headline)
+            Text("Share with AirDrop").font(DockDesign.sectionTitle)
             Text("Choose files, drop them here, or add a web link. MyDock passes the selected items to the macOS sharing picker.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
@@ -165,7 +165,7 @@ private struct AirDropPopoutView: View {
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(isDropTargeted ? Color.accentColor : Color.secondary.opacity(0.28), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
                 VStack(spacing: 6) {
-                    Image(systemName: "arrow.down.doc").font(.title2).foregroundStyle(.tint)
+                    Image(systemName: "arrow.down.doc").font(.title2).foregroundStyle(.secondary)
                     Text(isDropTargeted ? "Drop to add items" : "Drop files or links here")
                         .font(.callout.weight(.medium))
                 }
@@ -198,8 +198,7 @@ private struct AirDropPopoutView: View {
                     .frame(height: 30)
             }
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange)
+                WidgetNotice(message: errorMessage)
             }
         }
         .padding(.bottom, 4)

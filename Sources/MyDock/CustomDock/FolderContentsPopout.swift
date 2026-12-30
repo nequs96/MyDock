@@ -28,19 +28,19 @@ struct FolderContentsPopout: View {
                     Button { directoryStack.removeLast() } label: {
                         Image(systemName: "chevron.left").frame(width: 24, height: 24)
                     }
-                    .buttonStyle(.plain)
-                    .help("Back")
+                    .buttonStyle(WidgetRowButtonStyle())
+                    .help("Back").accessibilityLabel("Back")
                 }
-                Image(systemName: "folder.fill").foregroundStyle(.tint)
+                Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
                 Text(directoryStack.count == 1 ? (folderName ?? currentURL.lastPathComponent) : currentURL.lastPathComponent)
                     .font(.headline).lineLimit(1)
                 Spacer(minLength: 4)
                 Button {
                     NSWorkspace.shared.open(currentURL)
                 } label: { Image(systemName: "arrow.up.forward.app") }
-                .buttonStyle(.plain).help("Open in Finder")
+                .buttonStyle(WidgetRowButtonStyle()).help("Open in Finder").accessibilityLabel("Open in Finder")
                 Button(action: onClose) { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).help("Close folder")
+                    .buttonStyle(WidgetRowButtonStyle()).help("Close folder").accessibilityLabel("Close folder")
             }
             .padding(12)
             Divider()
@@ -73,10 +73,10 @@ struct FolderContentsPopout: View {
                                     Spacer(minLength: 6)
                                     if entry.isDirectory { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
                                 }
-                                .contentShape(Rectangle())
                                 .padding(.horizontal, 9).padding(.vertical, 5)
+                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(FolderRowButtonStyle())
                             .contextMenu {
                                 Button("Open in Finder") { NSWorkspace.shared.open(entry.url) }
                                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
@@ -98,13 +98,9 @@ struct FolderContentsPopout: View {
     }
 
     private func emptyState(title: String, symbol: String, message: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: symbol).font(.title).foregroundStyle(.secondary)
-            Text(title).font(.headline)
-            Text(message).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(20)
+        WidgetEmptyState(symbol: symbol, title: title, detail: message)
+            .frame(maxHeight: .infinity)
+            .padding(.horizontal, 20)
     }
 
     private func loadEntries(at url: URL) async {
@@ -125,6 +121,21 @@ struct FolderContentsPopout: View {
             listing = nil
             errorMessage = error.localizedDescription
             isLoading = false
+        }
+    }
+}
+
+/// Full-width row with a quiet hover highlight.
+private struct FolderRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration) }
+    private struct RowBody: View {
+        let configuration: ButtonStyle.Configuration
+        @State private var hovered = false
+        var body: some View {
+            configuration.label
+                .background(configuration.isPressed ? DockDesign.fillHover : hovered ? DockDesign.hover : Color.clear,
+                            in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+                .onHover { hovered = $0 }
         }
     }
 }

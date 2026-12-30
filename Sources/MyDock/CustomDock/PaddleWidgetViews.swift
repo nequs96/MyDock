@@ -40,7 +40,7 @@ private struct PaddlePopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "creditcard.fill").foregroundStyle(color(for: configuration.paddleColor))
+                Image(systemName: "creditcard").foregroundStyle(color(for: configuration.paddleColor))
                 TextField("Account name", text: accountNameBinding)
                     .textFieldStyle(.plain).font(.headline)
                 Spacer(minLength: 4)
@@ -61,7 +61,7 @@ private struct PaddlePopoutView: View {
             if let snapshot {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(PaddleMetricFormatter.text(for: configuration.paddleMetric, snapshot: snapshot))
-                        .font(.system(size: 28, weight: .medium, design: .rounded).monospacedDigit())
+                        .font(WidgetStyle.hero.monospacedDigit())
                     HStack(spacing: 6) {
                         Text(configuration.paddleMetric.title)
                         Text("·")
@@ -76,7 +76,8 @@ private struct PaddlePopoutView: View {
             }
 
             controls
-            connectionControls
+            if configuration.paddleAccountID.isEmpty { connectionControls }
+            else { WidgetDisclosure(title: "Connection") { connectionControls } }
 
             if let snapshot {
                 HStack(spacing: 5) {
@@ -90,15 +91,16 @@ private struct PaddlePopoutView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            if let errorMessage {
-                Label(snapshot == nil ? errorMessage : "Refresh failed. Showing saved data. \(errorMessage)",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            // The popout footer already reports refresh failures; show only other errors here.
+            if let errorMessage, errorMessage != store.widgetData.footerError(kind: item.widgetKind, configuration: configuration) {
+                WidgetNotice(message: errorMessage)
             }
             DataSourceProvenanceView(provenance: .paddle(snapshot: snapshot, localName: configuration.paddleDisplayName,
                                                          metric: configuration.paddleMetric, error: errorMessage))
-            Text("Net revenue is Paddle's reported revenue after tax and fees, before refunds and chargebacks. MRR is its current recurring run rate; ARR is MRR × 12, not a cash forecast. Paddle reports its primary balance currency and UTC-day series.")
-                .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            WidgetDisclosure(title: "About these numbers") {
+                Text("Net revenue is Paddle's reported revenue after tax and fees, before refunds and chargebacks. MRR is its current recurring run rate; ARR is MRR × 12, not a cash forecast. Paddle reports its primary balance currency and UTC-day series.")
+                    .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(width: 365, alignment: .leading)
         .frame(minHeight: 220, alignment: .topLeading)

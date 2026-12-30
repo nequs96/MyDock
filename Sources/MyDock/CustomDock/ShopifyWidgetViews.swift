@@ -40,7 +40,7 @@ private struct ShopifyPopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "bag.fill").foregroundStyle(shopifyColor(configuration.shopifyColor))
+                Image(systemName: "bag").foregroundStyle(shopifyColor(configuration.shopifyColor))
                 TextField("Store name", text: displayNameBinding).textFieldStyle(.plain).font(.headline)
                 Spacer(minLength: 4)
                 Button("Refresh") { Task { await refresh() } }.disabled(isRefreshing || configuration.shopifyStoreID.isEmpty)
@@ -60,7 +60,7 @@ private struct ShopifyPopoutView: View {
             if let snapshot {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(ShopifyMetricFormatter.text(for: configuration.shopifyMetric, snapshot: snapshot))
-                        .font(.system(size: 28, weight: .medium, design: .rounded).monospacedDigit())
+                        .font(WidgetStyle.hero.monospacedDigit())
                     HStack(spacing: 6) {
                         Text(configuration.shopifyMetric.title)
                         Text("·")
@@ -76,7 +76,8 @@ private struct ShopifyPopoutView: View {
             }
 
             controls
-            connectionControls
+            if configuration.shopifyStoreID.isEmpty { connectionControls }
+            else { WidgetDisclosure(title: "Connection") { connectionControls } }
 
             if let snapshot {
                 HStack(spacing: 5) {
@@ -90,15 +91,16 @@ private struct ShopifyPopoutView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            if let errorMessage {
-                Label(snapshot == nil ? errorMessage : "Refresh failed. Showing saved data. \(errorMessage)",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            // The popout footer already reports refresh failures; show only other errors here.
+            if let errorMessage, errorMessage != store.widgetData.footerError(kind: item.widgetKind, configuration: configuration) {
+                WidgetNotice(message: errorMessage)
             }
             DataSourceProvenanceView(provenance: .shopify(snapshot: snapshot, localName: configuration.shopifyDisplayName,
                                                           error: errorMessage))
-            Text("Order value uses Shopify's current order total after returns and discounts, including tax and shipping. Unpaid and fully returned orders count; test and canceled orders do not. This is order activity, not cash received.")
-                .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            WidgetDisclosure(title: "About these numbers") {
+                Text("Order value uses Shopify's current order total after returns and discounts, including tax and shipping. Unpaid and fully returned orders count; test and canceled orders do not. This is order activity, not cash received.")
+                    .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(width: 375, alignment: .leading)
         .frame(minHeight: 220, alignment: .topLeading)

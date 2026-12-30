@@ -40,7 +40,7 @@ private struct StripePopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 8) {
-                Image(systemName: "creditcard.fill").foregroundStyle(color(for: configuration.stripeColor))
+                Image(systemName: "creditcard").foregroundStyle(color(for: configuration.stripeColor))
                 TextField("Account name", text: displayNameBinding)
                     .textFieldStyle(.plain).font(.headline)
                 Spacer(minLength: 4)
@@ -65,7 +65,7 @@ private struct StripePopoutView: View {
             if let currencyMetrics {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(StripeMetricFormatter.text(for: configuration.stripeMetric, values: currencyMetrics))
-                        .font(.system(size: 28, weight: .medium, design: .rounded).monospacedDigit())
+                        .font(WidgetStyle.hero.monospacedDigit())
                     HStack(spacing: 6) {
                         Text(configuration.stripeMetric.title)
                         Text("·")
@@ -85,7 +85,8 @@ private struct StripePopoutView: View {
 
             controls
 
-            connectionControls
+            if configuration.stripeAccountID.isEmpty { connectionControls }
+            else { WidgetDisclosure(title: "Connection") { connectionControls } }
 
             if let snapshot {
                 HStack(spacing: 5) {
@@ -100,10 +101,9 @@ private struct StripePopoutView: View {
                         .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let errorMessage {
-                Label(snapshot == nil ? errorMessage : "Refresh failed. Showing saved data. \(errorMessage)",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            // The popout footer already reports refresh failures; show only other errors here.
+            if let errorMessage, errorMessage != store.widgetData.footerError(kind: item.widgetKind, configuration: configuration) {
+                WidgetNotice(message: errorMessage)
             }
             if let snapshot, snapshot.period != configuration.stripePeriod,
                [.revenue, .netAfterFees].contains(configuration.stripeMetric) {
@@ -112,10 +112,12 @@ private struct StripePopoutView: View {
             }
             DataSourceProvenanceView(provenance: .stripe(snapshot: snapshot, localName: configuration.stripeDisplayName,
                                                          metric: configuration.stripeMetric, error: errorMessage))
-            Text("Revenue is payment activity posted to the Stripe balance, less refunds and payment reversals, before fees. It includes collected tax and excludes payouts, transfers, and disputes. Net uses Stripe's transaction net after fees. Currencies are never converted.")
-                .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
-            Text("MRR/ARR estimate active and past-due fixed recurring prices; trials and metered, tiered, discounted, or tax-adjusted items are excluded.")
-                .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            WidgetDisclosure(title: "About these numbers") {
+                Text("Revenue is payment activity posted to the Stripe balance, less refunds and payment reversals, before fees. It includes collected tax and excludes payouts, transfers, and disputes. Net uses Stripe's transaction net after fees. Currencies are never converted.")
+                    .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                Text("MRR/ARR estimate active and past-due fixed recurring prices; trials and metered, tiered, discounted, or tax-adjusted items are excluded.")
+                    .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(width: 350, alignment: .leading)
         .frame(minHeight: 220, alignment: .topLeading)

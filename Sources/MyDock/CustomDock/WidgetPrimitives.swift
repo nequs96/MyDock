@@ -7,14 +7,108 @@ extension EnvironmentValues {
     var widgetIconAppearance: WidgetIconAppearance { get { self[WidgetIconAppearanceKey.self] } set { self[WidgetIconAppearanceKey.self] = newValue } }
 }
 
+/// Shared spacing, type and surfaces for widget popouts and detail views.
+enum WidgetStyle {
+    static let sectionSpacing: CGFloat = 12
+    static let insetRadius: CGFloat = 10
+    static let insetPadding: CGFloat = 12
+    static let hero = Font.system(size: 32, weight: .medium, design: .rounded)
+    static let value = Font.system(size: 20, weight: .medium, design: .rounded)
+}
+
+extension View {
+    /// The one quiet container used inside widget popouts.
+    func widgetInset(padding: CGFloat = WidgetStyle.insetPadding, selected: Bool = false) -> some View {
+        self.padding(padding)
+            .background(selected ? DockDesign.selection : WidgetDesign.inset,
+                        in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
+    }
+}
+
+struct WidgetEmptyState: View {
+    var symbol: String
+    var title: String
+    var detail: String? = nil
+    var minHeight: CGFloat = 96
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 26, weight: .light)).foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(title).font(.system(size: 13, weight: .medium)).multilineTextAlignment(.center)
+            if let detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: minHeight)
+        .padding(.vertical, 8)
+    }
+}
+
+/// Stale-data and error line. Colour sits on the icon only.
+struct WidgetNotice: View {
+    var message: String
+    var symbol = "exclamationmark.triangle"
+    var tint: Color = .orange
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
+            Text(message).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.caption)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Quiet icon or text action for list rows, visible on hover.
+struct WidgetRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration) }
+    private struct RowBody: View {
+        let configuration: ButtonStyle.Configuration
+        @Environment(\.isEnabled) private var enabled
+        @State private var hovered = false
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.control, style: .continuous)
+            configuration.label
+                .foregroundStyle(configuration.role == .destructive ? Color.red : Color.secondary)
+                .frame(minWidth: 24, minHeight: 24)
+                .background(configuration.isPressed ? DockDesign.fillHover : hovered && enabled ? DockDesign.fill : Color.clear, in: shape)
+                .opacity(enabled ? 1 : 0.35)
+                .contentShape(shape)
+                .onHover { hovered = $0 }
+        }
+    }
+}
+
+/// Collapses secondary settings and footnotes so readings lead the popout.
+struct WidgetDisclosure<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 8) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
+        } label: {
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension WidgetDataCoordinator {
+    /// The refresh error the popout footer already shows for this widget, if any.
+    func footerError(kind: String?, configuration: WidgetConfiguration) -> String? {
+        WidgetDataQuery.make(kind: kind, configuration: configuration).flatMap { errors[$0] }
+    }
+}
+
 enum WidgetPalette {
     static func accent(_ kind: String) -> Color {
         switch WidgetRegistry.all.first(where: { $0.name == kind })?.category {
-        case .ai: Color(red: 0.64, green: 0.48, blue: 0.75)
-        case .system: Color(red: 0.37, green: 0.64, blue: 0.66)
-        case .business: Color(red: 0.42, green: 0.65, blue: 0.50)
-        case .personal: kind == "Weather" ? Color(red: 0.72, green: 0.61, blue: 0.39) : Color(red: 0.69, green: 0.50, blue: 0.58)
-        default: Color(red: 0.75, green: 0.59, blue: 0.38)
+        case .ai: Color(red: 0.56, green: 0.50, blue: 0.68)
+        case .system: Color(red: 0.40, green: 0.58, blue: 0.62)
+        case .business: Color(red: 0.42, green: 0.60, blue: 0.50)
+        case .personal: kind == "Weather" ? Color(red: 0.68, green: 0.59, blue: 0.43) : Color(red: 0.64, green: 0.50, blue: 0.56)
+        default: Color(red: 0.66, green: 0.56, blue: 0.43)
         }
     }
 }
@@ -36,7 +130,8 @@ struct WidgetIcon: View {
             .symbolRenderingMode(.monochrome)
             .foregroundColor(treatment == .mono || treatment == .outline ? Color.primary.opacity(0.75) : WidgetPalette.accent(kind))
             .frame(width: size, height: size)
-            .background(treatment == .soft ? WidgetPalette.accent(kind).opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: min(8, size * 0.25)))
+            // A tinted plate only reads at tile size; small header glyphs stay plain.
+            .background(treatment == .soft && size >= 16 ? WidgetPalette.accent(kind).opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: min(8, size * 0.25)))
             .accessibilityHidden(true)
     }
 }
@@ -56,10 +151,9 @@ struct WidgetContainer<Content: View>: View {
                 if accessibility.reduceTransparency {
                     shape.fill(scheme == .dark ? Color(white: 0.16) : Color(white: 0.96))
                 } else {
-                    // A soft top light gives each tile depth over any material.
-                    let top: Double = scheme == .dark ? (hovered ? 0.15 : 0.11) : (hovered ? 0.88 : 0.76)
-                    let bottom: Double = scheme == .dark ? (hovered ? 0.08 : 0.05) : (hovered ? 0.70 : 0.54)
-                    shape.fill(LinearGradient(colors: [Color.white.opacity(top), Color.white.opacity(bottom)], startPoint: .top, endPoint: .bottom))
+                    // One flat, quiet tile over any Dock material.
+                    let fill: Double = scheme == .dark ? (hovered ? 0.12 : 0.08) : (hovered ? 0.82 : 0.64)
+                    shape.fill(Color.white.opacity(fill))
                 }
             }
             .overlay(shape
@@ -95,36 +189,21 @@ struct WidgetHeader: View {
 }
 struct UsageBar: View {
     var fraction: Double
-    var color: Color = .secondary
+    var color: Color = .primary
     var body: some View {
         GeometryReader { geometry in
-            Capsule().fill(color.opacity(0.16))
-                .overlay(alignment: .leading) { Capsule().fill(color.opacity(0.85).gradient).frame(width: geometry.size.width * min(1, max(0, fraction))) }
+            Capsule().fill(Color.primary.opacity(0.10))
+                .overlay(alignment: .leading) { Capsule().fill(color.opacity(0.7)).frame(width: geometry.size.width * min(1, max(0, fraction))) }
         }.frame(height: 4).accessibilityHidden(true)
     }
 }
 struct MicroSparkline: View {
     var values: [Double]
-    var color: Color = .secondary
+    var color: Color = .primary
     var body: some View {
-        ZStack {
-            WidgetSparklineArea(values: values)
-                .fill(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.01)], startPoint: .top, endPoint: .bottom))
-            WidgetSparkline(values: values).stroke(color.opacity(0.9), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-        }.accessibilityHidden(true)
-    }
-}
-
-/// The same line as WidgetSparkline, closed along the bottom edge.
-struct WidgetSparklineArea: Shape {
-    var values: [Double]
-    func path(in rect: CGRect) -> Path {
-        var path = WidgetSparkline(values: values).path(in: rect)
-        guard !path.isEmpty else { return path }
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        path.closeSubpath()
-        return path
+        WidgetSparkline(values: values)
+            .stroke(color.opacity(0.7), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+            .accessibilityHidden(true)
     }
 }
 
@@ -168,7 +247,7 @@ struct SystemTelemetryDockFace: View {
                 if width > 54 {
                     ZStack {
                         Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 2)
-                        Circle().trim(from: 0, to: min(1, max(0, (cpu ?? 0) / 100))).stroke(WidgetPalette.accent("System Activity"), style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
+                        Circle().trim(from: 0, to: min(1, max(0, (cpu ?? 0) / 100))).stroke(Color.primary.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
                     }.frame(width: 21, height: 21)
                 }
             }.padding(.horizontal, 9)
@@ -179,7 +258,7 @@ struct SystemTelemetryDockFace: View {
                     Spacer(minLength: 2)
                     MetricText(value: value, size: layout == .trend ? 20 : 18)
                 }
-                if history.count > 1 { MicroSparkline(values: history, color: WidgetPalette.accent("System Activity")).frame(height: layout == .trend ? 12 : 14) }
+                if history.count > 1 { MicroSparkline(values: history).frame(height: layout == .trend ? 12 : 14) }
                 else { Text("Sampling…").font(.system(size: 8)).foregroundStyle(.secondary) }
                 if layout == .trend, let secondaryText {
                     HStack(spacing: 5) {
@@ -216,7 +295,7 @@ struct NetworkDockFace: View {
                 HStack(spacing: 4) { WidgetIcon(kind: "Network Activity", symbol: "arrow.down", size: 12); Text(rate(download)).font(.system(size: 12, weight: .semibold)).monospacedDigit() }
                 HStack(spacing: 4) { WidgetIcon(kind: "Network Activity", symbol: "arrow.up", size: 12); Text(rate(upload)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary) }
             }.lineLimit(1).minimumScaleFactor(0.65)
-            if layout == .trend { MicroSparkline(values: history, color: WidgetPalette.accent("Network Activity")).frame(maxWidth: .infinity).frame(height: 27) }
+            if layout == .trend { MicroSparkline(values: history).frame(maxWidth: .infinity).frame(height: 27) }
         }.padding(.horizontal, 9) }
     }
     private func rate(_ value: Double?) -> String {
@@ -238,7 +317,7 @@ struct DiskDockFace: View {
                 WidgetHeader(kind: "Disk Space", title: "Disk", trailing: layout == .wide ? snapshot?.totalText : nil)
                 MetricText(value: snapshot?.availableText ?? "—", unit: "free", size: 16)
             }
-            if let snapshot { UsageBar(fraction: snapshot.usedFraction, color: snapshot.usedFraction > 0.9 ? .orange : .secondary) }
+            if let snapshot { UsageBar(fraction: snapshot.usedFraction, color: snapshot.usedFraction > 0.9 ? .orange : .primary) }
         }.padding(.horizontal, width <= 54 ? 5 : 9)
     }
 }
@@ -389,30 +468,49 @@ struct LocalWidgetDockFace: View {
                 .padding(.horizontal, width <= 54 ? 5 : 10)
                 .frame(height: 54).background(StickyNoteFaceStyle.fill(c.noteBackground))
         case "Focus Timer", "Stopwatch", "Countdown":
-            VStack(alignment: .leading, spacing: 4) {
-                WidgetHeader(kind: kind, title: kind == "Focus Timer" ? "Focus" : kind == "Stopwatch" ? "Elapsed" : "Timer")
+            let narrow = width <= 54
+            VStack(alignment: narrow ? .center : .leading, spacing: 4) {
+                if narrow { WidgetIcon(kind: kind, size: 12) }
+                else { WidgetHeader(kind: kind, title: kind == "Focus Timer" ? "Focus" : kind == "Stopwatch" ? "Elapsed" : "Timer") }
                 HStack(spacing: 9) {
-                    let duration = kind == "Focus Timer" ? c.focusRemaining(at: date) : kind == "Stopwatch" ? c.stopwatchElapsed(at: date) : c.countdownRemaining(at: date)
-                    MetricText(value: kind == "Stopwatch" ? stopwatchText(duration) : kind == "Countdown" && c.countdownMode == .targetDate ? targetCountdownText(duration, compact: true) : TimerValueFormatter.text(duration), size: 20)
-                    if layout == .standard && kind == "Stopwatch" { Text(c.stopwatchStartedAt == nil ? "Paused" : "Running").font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
-                    if layout == .standard, kind != "Stopwatch" {
-                        UsageBar(fraction: min(1, max(0, duration / Double(max(1, kind == "Focus Timer" ? c.focusDurationSeconds : c.countdownDurationSeconds)))), color: WidgetPalette.accent(kind)).frame(width: 25)
+                    MetricText(value: timerValue(at: date), size: narrow ? 14 : 20)
+                    if layout == .standard && !narrow {
+                        if kind == "Stopwatch" {
+                            Text(c.stopwatchStartedAt == nil ? "Paused" : "Running").font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1)
+                        } else if kind == "Focus Timer" {
+                            UsageBar(fraction: c.focusRemaining(at: date) / Double(max(1, c.focusDurationSeconds))).frame(width: 25)
+                        } else if c.countdownMode == .duration {
+                            UsageBar(fraction: c.countdownRemaining(at: date) / Double(max(1, c.countdownDurationSeconds))).frame(width: 25)
+                        }
                     }
                 }
-            }.padding(.horizontal, 9)
+            }.padding(.horizontal, narrow ? 4 : 9)
         case "Time Progress":
-            VStack(alignment: .leading, spacing: 4) {
-                let progress = TimeProgressCalculator.fraction(for: c.timeProgressPeriod, at: date)
-                HStack { Text(c.timeProgressPeriod.title).font(.system(size: 9, weight: .medium)); Spacer(minLength: 1); MetricText(value: "\(Int(progress * 100))%", size: 17) }
-                UsageBar(fraction: progress, color: WidgetPalette.accent(kind))
-                if layout == .standard { Text(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.system(size: 8)).foregroundStyle(.secondary) }
-            }.padding(.horizontal, 9)
+            let progress = TimeProgressCalculator.fraction(for: c.timeProgressPeriod, at: date)
+            if width <= 54 {
+                VStack(spacing: 3) {
+                    MetricText(value: "\(Int(progress * 100))%", size: 15)
+                    Text(c.timeProgressPeriod.title).font(.system(size: 8, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    UsageBar(fraction: progress)
+                }.padding(.horizontal, 6)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack { Text(c.timeProgressPeriod.title).font(.system(size: 9, weight: .medium)); Spacer(minLength: 1); MetricText(value: "\(Int(progress * 100))%", size: 17) }
+                    UsageBar(fraction: progress)
+                    if layout == .standard { Text(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.system(size: 8)).foregroundStyle(.secondary) }
+                }.padding(.horizontal, 9)
+            }
         case "Hydration":
-            VStack(alignment: .leading, spacing: 4) {
-                WidgetHeader(kind: kind, title: "Water", symbol: "drop")
-                MetricText(value: "\(c.hydrationEntriesToday(at: date).count)", unit: "drinks", size: 20)
-                if layout == .standard { Text(c.hydrationVolumeSummary(at: date)).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
-            }.padding(.horizontal, 9)
+            let drinks = c.hydrationEntriesToday(at: date).count
+            VStack(alignment: width <= 54 ? .center : .leading, spacing: 4) {
+                if width <= 54 { WidgetIcon(kind: kind, symbol: "drop", size: 14) }
+                else { WidgetHeader(kind: kind, title: "Water", symbol: "drop") }
+                MetricText(value: "\(drinks)", unit: width <= 54 ? "" : drinks == 1 ? "drink" : "drinks", size: 20)
+                if layout == .standard && width > 54 { Text(c.hydrationVolumeSummary(at: date)).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
+            }.padding(.horizontal, width <= 54 ? 4 : 9)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Water")
+                .accessibilityValue("\(drinks) \(drinks == 1 ? "drink" : "drinks") today")
         case "File Shelf", "Text Snippets", "Quick Links":
             SavedCollectionDockFace(item: item)
         case "App Folder":
@@ -438,10 +536,12 @@ struct LocalWidgetDockFace: View {
                 .accessibilityLabel("Quick Checklist")
                 .accessibilityValue("\(c.checklistEntries.filter { !$0.isComplete }.count) tasks remaining")
         case "Stock", "Watchlist":
-            let snapshot = kind == "Stock" ? c.stockSnapshot : c.watchlistStocks.first { $0.symbol == c.watchlistSelectedSymbol }?.snapshot ?? c.watchlistStocks.first?.snapshot
+            let watched = c.watchlistStocks.first { $0.symbol == c.watchlistSelectedSymbol } ?? c.watchlistStocks.first
+            let snapshot = kind == "Stock" ? c.stockSnapshot : watched?.snapshot
+            let configured = kind == "Stock" ? c.stockSymbol : watched?.symbol ?? ""
+            let ticker = snapshot?.symbol ?? (configured.isEmpty ? (kind == "Stock" ? "Set ticker" : "Add tickers") : configured)
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
-                    let ticker = snapshot?.symbol ?? (c.stockSymbol.isEmpty ? "Set ticker" : c.stockSymbol)
                     if width <= 54 {
                         Text(FinancialFacePresentation.shortTicker(ticker)).font(.system(size: 8, weight: .semibold))
                             .lineLimit(1).minimumScaleFactor(0.7).help(ticker)
@@ -452,6 +552,7 @@ struct LocalWidgetDockFace: View {
                     } else {
                         WidgetHeader(kind: kind, title: ticker)
                         if let snapshot, let latest = snapshot.latest { MetricText(value: latest.close.formatted(.number.precision(.fractionLength(2))), unit: snapshot.currency, size: 17) }
+                        else if !configured.isEmpty { MetricText(value: "—", size: 17) }
                     }
                 }
                 if layout == .trend, width > 54, let snapshot { MicroSparkline(values: snapshot.points.suffix(30).map(\.close), color: (snapshot.change ?? 0) < 0 ? .red : .green).frame(width: 53, height: 26) }
@@ -461,6 +562,17 @@ struct LocalWidgetDockFace: View {
                 WidgetIcon(kind: kind, size: layout == .icon ? 30 : 20)
                 if layout != .icon { Text(kind == "Calculator" ? "Calculate" : kind == "Shortcuts" ? (c.selectedShortcutName.isEmpty ? "Shortcut" : c.selectedShortcutName) : item.displayName).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7) }
             }.padding(.horizontal, 7)
+        }
+    }
+    private func timerValue(at date: Date) -> String {
+        switch kind {
+        case "Focus Timer": return TimerValueFormatter.text(c.focusRemaining(at: date))
+        case "Stopwatch": return stopwatchText(c.stopwatchElapsed(at: date))
+        default:
+            let remaining = c.countdownRemaining(at: date)
+            guard c.countdownMode == .targetDate else { return TimerValueFormatter.text(remaining) }
+            guard let target = c.countdownTargetDate else { return "Set date" }
+            return target <= date ? "Done" : targetCountdownText(remaining, compact: true)
         }
     }
 }
@@ -493,12 +605,17 @@ struct BusinessDockFace: View {
     var value: String?
     var context: String
     @Environment(\.widgetLayout) private var layout
+    @Environment(\.dockWidgetContentWidth) private var width
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            WidgetHeader(kind: kind, title: title)
-            MetricText(value: value ?? "Connect", size: 17)
-            if layout == .standard { Text(value == nil ? "Account required" : metric + " · " + context).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
-        }.padding(.horizontal, 9)
+        VStack(alignment: width <= 54 ? .center : .leading, spacing: 3) {
+            if width <= 54 { WidgetIcon(kind: kind, size: 14) }
+            else { WidgetHeader(kind: kind, title: title) }
+            MetricText(value: value ?? "Connect", size: width <= 54 ? 12 : 17)
+            if layout == .standard && width > 54 { Text(value == nil ? "Account required" : metric + " · " + context).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
+        }.padding(.horizontal, width <= 54 ? 4 : 9)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(value.map { "\($0), \(metric), \(context)" } ?? "Account required")
     }
 }
 
@@ -529,21 +646,28 @@ enum WorldClockFaceDateFormatter {
 struct WorldClockDockFace: View {
     var configuration: WidgetConfiguration
     @Environment(\.widgetLayout) private var layout
+    @Environment(\.dockWidgetContentWidth) private var width
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let zone = TimeZone(identifier: configuration.worldClockTimeZoneID) ?? .current
             HStack(spacing: 9) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 4) { WidgetIcon(kind: "World Clock", size: 10); Text(zone.abbreviation(for: context.date) ?? "World").font(.system(size: 8, weight: .medium)) }
-                    MetricText(value: formattedTime(context.date, timeZone: zone), size: 20)
+                VStack(alignment: width <= 54 ? .center : .leading, spacing: 3) {
+                    HStack(spacing: 4) { WidgetIcon(kind: "World Clock", size: 10); Text(zone.abbreviation(for: context.date) ?? "World").font(.system(size: 8, weight: .medium)).foregroundStyle(.secondary).lineLimit(1) }
+                    if width <= 54 {
+                        Text(ClockDockTextFormatter.text(formattedTime(context.date, timeZone: zone), narrow: true))
+                            .font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit()
+                            .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+                    } else {
+                        MetricText(value: formattedTime(context.date, timeZone: zone), size: 20)
+                    }
                 }
-                if layout == .wide {
+                if layout == .wide && width > 54 {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(zone.identifier.split(separator: "/").last.map(String.init)?.replacingOccurrences(of: "_", with: " ") ?? "Local").font(.system(size: 9, weight: .medium)).lineLimit(1)
                         Text(WorldClockFaceDateFormatter.text(context.date, timeZone: zone)).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-            }.padding(.horizontal, 9)
+            }.padding(.horizontal, width <= 54 ? 4 : 9)
                 .help("Primary city: \(zone.identifier). " + WidgetTimingPresentation.dayRelation(offset: WorldClockCityCatalog.dayOffset(from: .current, to: zone, at: context.date), reference: "this Mac"))
         }
     }
@@ -553,10 +677,15 @@ struct RemindersDockFace: View {
     var count: Int?
     var context: String
     @Environment(\.widgetLayout) private var layout
+    @Environment(\.dockWidgetContentWidth) private var width
     var body: some View {
-        VStack(alignment: .leading, spacing: layout == .wide ? 2 : 4) {
-            WidgetHeader(kind: "Reminders", title: layout == .compact ? "Tasks" : "Reminders")
-            if layout == .wide {
+        VStack(alignment: width <= 54 ? .center : .leading, spacing: layout == .wide ? 2 : 4) {
+            if width <= 54 { WidgetIcon(kind: "Reminders", size: 14) }
+            else { WidgetHeader(kind: "Reminders", title: layout == .compact ? "Tasks" : "Reminders") }
+            if width <= 54 {
+                if let count { MetricText(value: "\(count)", size: 18) }
+                else { Text("Set up").font(.system(size: 10, weight: .medium)) }
+            } else if layout == .wide {
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
                     if let count { MetricText(value: "\(count)", unit: "to do", size: 19) }
                     else { Text("Set up").font(.system(size: 12, weight: .medium)) }
@@ -564,6 +693,9 @@ struct RemindersDockFace: View {
                 }
             } else if let count { MetricText(value: "\(count)", unit: "to do", size: 21) }
             else { Text("Set up").font(.system(size: 12, weight: .medium)) }
-        }.padding(.horizontal, 9)
+        }.padding(.horizontal, width <= 54 ? 4 : 9)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Reminders")
+            .accessibilityValue(count.map { "\($0) to do, \(context)" } ?? context)
     }
 }

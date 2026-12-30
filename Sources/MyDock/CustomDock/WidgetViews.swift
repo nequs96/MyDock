@@ -124,7 +124,7 @@ struct WidgetPopout: View {
         VStack(alignment: .leading, spacing: 16) {
             if showsHeader {
                 HStack(spacing: 12) {
-                    WidgetEmblem(kind: item.widgetKind ?? item.title, size: 34)
+                    WidgetEmblem(kind: item.widgetKind ?? item.title, size: 30)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.displayName).font(DockDesign.headerTitle).lineLimit(2)
                         Text((WidgetRegistry.all.first { $0.name == item.widgetKind }?.category.rawValue ?? "Dock") + " widget").font(.caption).foregroundStyle(.secondary)
@@ -147,12 +147,11 @@ struct WidgetPopout: View {
             }
             if store.hasUnpersistedChanges || store.persistenceError != nil {
                 HStack(alignment: .top, spacing: 10) {
-                    Label(store.persistenceError ?? "Changes are waiting to be saved.", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    WidgetNotice(message: store.persistenceError ?? "Changes are waiting to be saved.", symbol: "exclamationmark.triangle.fill")
                     Spacer(minLength: 4)
                     Button("Retry Save") { store.commit() }
                         .controlSize(.small).disabled(!store.canRetryPersistence || !store.hasUnpersistedChanges)
-                }.padding(10).background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+                }.widgetInset(padding: 10)
             }
             WidgetProviderRegistry.provider(for: currentItem.widgetKind)
                 .popoutView(store: store, item: currentItem, profileID: profileID)
@@ -173,31 +172,23 @@ struct WidgetPopout: View {
 
 private struct ClockWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(spacing: 4) {
-                Text(LocalClockFormatter.time(for: context.date))
-                    .font(.system(size: 14, weight: .medium).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Text(context.date.formatted(.dateTime.weekday(.abbreviated).day()))
-                    .font(.system(size: 8, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-            }.frame(width: 54, height: 54)
-        })
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
         AnyView(TimelineView(.periodic(from: .now, by: 1)) { context in
             VStack(alignment: .leading, spacing: 4) {
                 Text(LocalClockFormatter.time(for: context.date))
-                    .font(.system(size: 34, weight: .medium, design: .rounded).monospacedDigit())
+                    .font(WidgetStyle.hero.monospacedDigit())
                 Text(LocalClockFormatter.date(for: context.date)).foregroundStyle(.secondary)
-            }
+            }.frame(maxWidth: .infinity, alignment: .leading)
         })
     }
 }
 
 private struct FocusTimerWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(FocusTimerCompactView(store: store, item: item, profileID: profileID))
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
@@ -217,7 +208,7 @@ private struct WorldClockWidgetProvider: DockWidgetProvider {
 
 private struct StopwatchWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(StopwatchCompactView(item: item))
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
@@ -227,7 +218,7 @@ private struct StopwatchWidgetProvider: DockWidgetProvider {
 
 private struct CountdownWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(CountdownCompactView(store: store, item: item, profileID: profileID))
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
@@ -237,7 +228,7 @@ private struct CountdownWidgetProvider: DockWidgetProvider {
 
 private struct TimeProgressWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(TimeProgressCompactView(item: item))
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
@@ -247,7 +238,7 @@ private struct TimeProgressWidgetProvider: DockWidgetProvider {
 
 private struct HydrationWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(HydrationCompactView(item: item))
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
@@ -277,27 +268,12 @@ private struct AppFolderWidgetProvider: DockWidgetProvider {
 
 private struct ShortcutsWidgetProvider: DockWidgetProvider {
     func compactView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
-        AnyView(ShortcutsCompactView(item: item))
+        AnyView(LocalWidgetDockFace(item: item))
     }
 
     func popoutView(store: ProfileStore, item: DockItem, profileID: UUID) -> AnyView {
         AnyView(ShortcutsPopoutView(store: store, item: item, profileID: profileID,
                                     runner: ShortcutExecutionService.shared))
-    }
-}
-
-private struct ShortcutsCompactView: View {
-    var item: DockItem
-    private var selectedName: String { item.widgetConfiguration?.selectedShortcutName ?? "" }
-
-    var body: some View {
-        VStack(spacing: 3) {
-            Image(systemName: "command.square.fill").font(.system(size: 24)).foregroundStyle(.tint)
-            Text(selectedName.isEmpty ? "Shortcuts" : selectedName)
-                .font(.system(size: 8, weight: .medium)).lineLimit(1).frame(maxWidth: 52)
-        }
-        .frame(width: 54, height: 54)
-        .help(selectedName.isEmpty ? "Choose a shortcut" : selectedName)
     }
 }
 
@@ -339,7 +315,7 @@ private struct ShortcutsPopoutView: View {
             }
 
             if isRefreshing { ProgressView("Loading shortcuts…") }
-            if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.red) }
+            if let errorMessage { WidgetNotice(message: errorMessage, tint: .red) }
             if !selectedName.isEmpty, let status = runner.statusByShortcut[selectedName] {
                 Label(status, systemImage: status == ShortcutRunMessages.completed() ? "checkmark.circle" : "info.circle")
                     .font(.caption).foregroundStyle(.secondary)
@@ -383,7 +359,7 @@ struct AppFolderCompactView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(appFolderTint(configuration.appFolderColor).opacity(0.3))
+                .fill(appFolderTint(configuration.appFolderColor).opacity(0.18))
             if !configuration.appFolderLetter.isEmpty {
                 Text(configuration.appFolderLetter)
                     .font(.system(size: 23, weight: .bold, design: .rounded))
@@ -440,7 +416,8 @@ private struct AppFolderPopoutView: View {
                         Circle().fill(appFolderTint(color.rawValue)).frame(width: 18, height: 18)
                             .overlay(Circle().stroke(configuration.appFolderColor == color.rawValue ? Color.primary : Color.clear, lineWidth: 2))
                     }
-                    .buttonStyle(.plain).help(color.title)
+                    .buttonStyle(.plain).help(color.title).accessibilityLabel("\(color.title) folder colour")
+                    .accessibilityAddTraits(configuration.appFolderColor == color.rawValue ? .isSelected : [])
                 }
                 Spacer()
                 Button(reordering ? "Done" : "Reorder") { reordering.toggle() }
@@ -448,11 +425,8 @@ private struct AppFolderPopoutView: View {
             }
 
             if applications.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "square.grid.2x2").font(.title).foregroundStyle(.secondary)
-                    Text("Add applications to this folder.").font(.callout).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                WidgetEmptyState(symbol: "square.grid.2x2", title: "No apps yet", detail: "Add applications to this folder.")
+                    .frame(maxHeight: .infinity)
             } else {
                 DockScrollView {
                     LazyVStack(spacing: 3) {
@@ -483,16 +457,16 @@ private struct AppFolderPopoutView: View {
                                 }
                                 if reordering {
                                     Button { moveApplication(at: index, by: -1) } label: { Image(systemName: "arrow.up") }
-                                        .disabled(index == 0).buttonStyle(.plain)
+                                        .disabled(index == 0).buttonStyle(WidgetRowButtonStyle())
                                         .help("Move \(application.name) up").accessibilityLabel("Move \(application.name) up")
                                     Button { moveApplication(at: index, by: 1) } label: { Image(systemName: "arrow.down") }
-                                        .disabled(index == applications.count - 1).buttonStyle(.plain)
+                                        .disabled(index == applications.count - 1).buttonStyle(WidgetRowButtonStyle())
                                         .help("Move \(application.name) down").accessibilityLabel("Move \(application.name) down")
                                 }
                                 Button(role: .destructive) { removeApplication(application) } label: { Image(systemName: "minus.circle") }
-                                    .buttonStyle(.plain).help("Remove from App Folder").accessibilityLabel("Remove \(application.name) from App Folder")
+                                    .buttonStyle(WidgetRowButtonStyle()).help("Remove from App Folder").accessibilityLabel("Remove \(application.name) from App Folder")
                             }
-                            .padding(7).background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+                            .widgetInset(padding: 7)
                         }
                     }
                 }
@@ -616,6 +590,17 @@ private struct WorldClockPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(formattedTime(context.date, timeZone: timeZone))
+                        .font(WidgetStyle.hero.monospacedDigit())
+                    Text(formattedDate(context.date, timeZone: timeZone))
+                        .foregroundStyle(.secondary)
+                    Text(WidgetTimingPresentation.dayRelation(offset: WorldClockCityCatalog.dayOffset(from: .current, to: timeZone, at: context.date), reference: "this Mac"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Divider()
             HStack {
                 Text("Primary city · shown in Dock").font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -647,17 +632,6 @@ private struct WorldClockPopoutView: View {
             ForEach(configuration.worldClockAdditionalTimeZoneIDs, id: \.self) { id in
                 timeZoneRow(id)
             }
-            Divider()
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(formattedTime(context.date, timeZone: timeZone))
-                        .font(.system(size: 34, weight: .medium, design: .rounded).monospacedDigit())
-                    Text(formattedDate(context.date, timeZone: timeZone))
-                        .foregroundStyle(.secondary)
-                    Text(WidgetTimingPresentation.dayRelation(offset: WorldClockCityCatalog.dayOffset(from: .current, to: timeZone, at: context.date), reference: "this Mac"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
         }
     }
 
@@ -670,7 +644,7 @@ private struct WorldClockPopoutView: View {
             }
             Spacer(minLength: 4)
             if city.id == configuration.worldClockTimeZoneID {
-                Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow).help("Primary city")
+                Image(systemName: "star.fill").font(.caption2).foregroundStyle(.secondary).help("Primary city").accessibilityLabel("Primary city")
             } else {
                 Button("Primary") { setPrimaryCity(city.id) }
                     .buttonStyle(DockButtonStyle()).controlSize(.mini)
@@ -680,7 +654,7 @@ private struct WorldClockPopoutView: View {
                     .help("Already in this clock")
             } else {
                 Button { addCity(city.id) } label: { Image(systemName: "plus") }
-                    .buttonStyle(DockButtonStyle()).controlSize(.mini).help("Add city")
+                    .buttonStyle(DockButtonStyle()).controlSize(.mini).help("Add city").accessibilityLabel("Add \(city.name)")
             }
         }
         .padding(.vertical, 2)
@@ -711,9 +685,9 @@ private struct WorldClockPopoutView: View {
             Button { store.updateWidgetConfiguration(itemID: item.id, in: profileID) {
                 $0.worldClockAdditionalTimeZoneIDs.removeAll { $0 == id }
             } } label: {
-                Image(systemName: "minus.circle").foregroundStyle(.secondary)
+                Image(systemName: "minus.circle")
             }
-            .buttonStyle(.plain).help("Remove city")
+            .buttonStyle(WidgetRowButtonStyle()).help("Remove city").accessibilityLabel("Remove \(cityName)")
         }
         .padding(.vertical, 2)
     }
@@ -730,25 +704,6 @@ private struct WorldClockPopoutView: View {
             guard $0.worldClockTimeZoneID != id, !$0.worldClockAdditionalTimeZoneIDs.contains(id) else { return }
             $0.worldClockAdditionalTimeZoneIDs.append(id)
         }
-    }
-}
-
-private struct StopwatchCompactView: View {
-    var item: DockItem
-    private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
-
-    var body: some View {
-        Group {
-            if configuration.stopwatchStartedAt != nil {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(stopwatchText(configuration.stopwatchElapsed(at: context.date)))
-                }
-            } else {
-                Text(stopwatchText(configuration.stopwatchElapsed()))
-            }
-        }
-        .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
-        .lineLimit(1).minimumScaleFactor(0.7)
     }
 }
 
@@ -769,7 +724,7 @@ private struct StopwatchPopoutView: View {
                     Text(stopwatchText(configuration.stopwatchElapsed()))
                 }
             }
-            .font(.system(size: 36, weight: .medium, design: .rounded).monospacedDigit())
+            .font(WidgetStyle.hero.monospacedDigit())
             HStack {
                 Button(configuration.stopwatchStartedAt == nil ? "Start" : "Pause") {
                     store.updateWidgetConfiguration(itemID: item.id, in: profileID) { value in
@@ -777,22 +732,11 @@ private struct StopwatchPopoutView: View {
                         else { value.pauseStopwatch() }
                     }
                 }
+                .buttonStyle(DockButtonStyle(primary: true))
                 Button("Reset") { store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.resetStopwatch() } }
             }
         }
-    }
-}
-
-private struct CountdownCompactView: View {
-    @ObservedObject var store: ProfileStore
-    var item: DockItem
-    var profileID: UUID
-    private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
-
-    var body: some View {
-        CountdownValueText(configuration: configuration, compact: true)
-        .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
-        .lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -807,8 +751,8 @@ private struct CountdownPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            CountdownValueText(configuration: configuration, compact: false)
-                .font(.system(size: 34, weight: .medium, design: .rounded).monospacedDigit())
+            CountdownValueText(configuration: configuration)
+                .font(WidgetStyle.hero.monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.65)
                 .frame(maxWidth: .infinity, alignment: .center)
             Picker("Count down to", selection: modeBinding) {
@@ -830,7 +774,7 @@ private struct CountdownPopoutView: View {
                 Text(notificationMessage).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .frame(width: 300, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             targetDraft = configuration.countdownTargetDate ?? Date().addingTimeInterval(3_600)
         }
@@ -983,7 +927,6 @@ private struct CountdownPopoutView: View {
 
 private struct CountdownValueText: View {
     var configuration: WidgetConfiguration
-    var compact: Bool
     @State private var targetCompleted = false
 
     var body: some View {
@@ -991,14 +934,14 @@ private struct CountdownValueText: View {
             if configuration.countdownMode == .targetDate {
                 if let target = configuration.countdownTargetDate {
                     if targetCompleted || target <= .now {
-                        Text(compact ? "Done" : "Complete")
+                        Text("Complete")
                     } else {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
-                            Text(targetCountdownText(configuration.countdownRemaining(at: context.date), compact: compact))
+                            Text(targetCountdownText(configuration.countdownRemaining(at: context.date), compact: false))
                         }
                     }
                 } else {
-                    Text(compact ? "Set date" : "Choose a target date")
+                    Text("Choose a target date")
                 }
             } else if configuration.countdownStartedAt != nil, configuration.countdownRemaining() > 0 {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -1025,22 +968,6 @@ private struct CountdownValueText: View {
     }
 }
 
-private struct TimeProgressCompactView: View {
-    var item: DockItem
-    private var period: TimeProgressPeriod { item.widgetConfiguration?.timeProgressPeriod ?? .day }
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let progress = TimeProgressCalculator.fraction(for: period, at: context.date)
-            VStack(spacing: 2) {
-                Text("\(Int(progress * 100))%")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
-                Text(period.title).font(.system(size: 8, weight: .medium)).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
 private struct TimeProgressPopoutView: View {
     @ObservedObject var store: ProfileStore
     var item: DockItem
@@ -1054,9 +981,11 @@ private struct TimeProgressPopoutView: View {
             }
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 let progress = TimeProgressCalculator.fraction(for: configuration.timeProgressPeriod, at: context.date)
-                ProgressView(value: progress)
-                Text("\(Int(progress * 100))% through this \(configuration.timeProgressPeriod.rawValue)")
-                    .font(.system(size: 22, weight: .medium, design: .rounded).monospacedDigit())
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("\(Int(progress * 100))%").font(WidgetStyle.hero.monospacedDigit())
+                    UsageBar(fraction: progress)
+                    Text("Through this \(configuration.timeProgressPeriod.rawValue)").font(.caption).foregroundStyle(.secondary)
+                }.accessibilityElement(children: .combine)
             }
         }
     }
@@ -1079,19 +1008,6 @@ enum HydrationHistoryPolicy {
 
     static func visibleDays<Day>(_ days: [Day], showingOlder: Bool) -> [Day] {
         showingOlder ? days : Array(days.prefix(recentDayCount))
-    }
-}
-
-private struct HydrationCompactView: View {
-    var item: DockItem
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let entries = (item.widgetConfiguration ?? WidgetConfiguration()).hydrationEntriesToday(at: context.date)
-            VStack(spacing: 1) {
-                Image(systemName: "drop.fill").font(.system(size: 17)).foregroundStyle(.blue)
-                Text("\(entries.count)").font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-            }.accessibilityLabel("\(entries.count) drinks today")
-        }
     }
 }
 
@@ -1118,7 +1034,7 @@ private struct HydrationPopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Today: \(todayEntries.count) drinks").font(.title3.weight(.semibold))
+                Text("Today: \(todayEntries.count) \(todayEntries.count == 1 ? "drink" : "drinks")").font(WidgetStyle.value)
                 Text(configuration.hydrationVolumeSummary(at: currentDay)).font(.callout).foregroundStyle(.secondary)
             }
             HStack {
@@ -1129,35 +1045,37 @@ private struct HydrationPopoutView: View {
                     .disabled(!configuration.hydrationSaveHistory)
                     .help("Record the configured amount without changing the reminder timer.")
             }
-            Toggle("Save drink history", isOn: binding(\.hydrationSaveHistory))
-            Toggle("Track drink amounts", isOn: binding(\.hydrationTrackAmounts))
-            Toggle("Water reminders", isOn: Binding(get: { configuration.hydrationRemindersEnabled }, set: { enabled in
-                setReminders(enabled)
-            }))
-            Stepper(value: binding(\.hydrationReminderIntervalMinutes), in: 30...240, step: 15) {
-                Text("Every \(configuration.hydrationReminderIntervalMinutes) minutes").font(.caption)
-            }
-            .disabled(!configuration.hydrationRemindersEnabled)
-            if let reminderMessage {
-                Text(reminderMessage).font(.caption).foregroundStyle(.secondary)
-            }
-            if reminderPermissionDenied {
-                Button("Open Notification Settings") {
-                    guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
-                    NSWorkspace.shared.open(url)
+            WidgetSection(title: "Settings") {
+                Toggle("Save drink history", isOn: binding(\.hydrationSaveHistory))
+                Toggle("Track drink amounts", isOn: binding(\.hydrationTrackAmounts))
+                Toggle("Water reminders", isOn: Binding(get: { configuration.hydrationRemindersEnabled }, set: { enabled in
+                    setReminders(enabled)
+                }))
+                Stepper(value: binding(\.hydrationReminderIntervalMinutes), in: 30...240, step: 15) {
+                    Text("Every \(configuration.hydrationReminderIntervalMinutes) minutes").font(.caption)
                 }
-                .font(.caption)
-            }
-            Stepper(value: binding(\.hydrationDefaultAmountML), in: 50...1_000, step: 50) {
-                Text("Drink size: \(configuration.hydrationDefaultAmountML) mL").font(.caption)
-            }
-            .disabled(!configuration.hydrationTrackAmounts)
-            if !configuration.hydrationSaveHistory {
-                Text("Turn on history to log drinks. Existing entries are kept.")
-                    .font(.caption).foregroundStyle(.secondary)
+                .disabled(!configuration.hydrationRemindersEnabled)
+                if let reminderMessage {
+                    Text(reminderMessage).font(.caption).foregroundStyle(.secondary)
+                }
+                if reminderPermissionDenied {
+                    Button("Open Notification Settings") {
+                        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+                        NSWorkspace.shared.open(url)
+                    }
+                    .font(.caption)
+                }
+                Stepper(value: binding(\.hydrationDefaultAmountML), in: 50...1_000, step: 50) {
+                    Text("Drink size: \(configuration.hydrationDefaultAmountML) mL").font(.caption)
+                }
+                .disabled(!configuration.hydrationTrackAmounts)
+                if !configuration.hydrationSaveHistory {
+                    Text("Turn on history to log drinks. Existing entries are kept.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             HStack {
-                Text("History").font(.headline)
+                Text("History").font(DockDesign.sectionTitle)
                 Spacer()
                 if configuration.hydrationLastRemovedEntry != nil {
                     Button("Undo") { update { $0.undoHydrationRemoval() } }
@@ -1179,9 +1097,9 @@ private struct HydrationPopoutView: View {
                                     Button {
                                         update { $0.removeHydrationEntry(id: entry.id) }
                                     } label: {
-                                        Image(systemName: "trash").foregroundStyle(.secondary)
+                                        Image(systemName: "trash")
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(WidgetRowButtonStyle())
                                     .accessibilityLabel("Remove drink")
                                 }
                             }
@@ -1332,20 +1250,26 @@ private struct BatteryPopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if monitor.readings.isEmpty {
-                Text("No battery information is available on this Mac.").foregroundStyle(.secondary)
+                WidgetEmptyState(symbol: "battery.0percent", title: "No battery information", detail: "No battery information is available on this Mac.")
             } else {
                 ForEach(monitor.readings) { battery in
-                    HStack(spacing: 10) {
-                        Image(systemName: batterySymbol(battery.percentage, charging: battery.isCharging))
-                            .font(.title2).frame(width: 30)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(battery.displayName).font(.headline)
-                            Text(battery.isCharging ? "Charging" : "Not charging")
-                                .font(.caption).foregroundStyle(.secondary)
+                    VStack(spacing: 8) {
+                        HStack(spacing: 10) {
+                            Image(systemName: batterySymbol(battery.percentage, charging: battery.isCharging))
+                                .font(.title2).foregroundStyle(.secondary).frame(width: 30).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(battery.displayName).font(.system(size: 13, weight: .medium))
+                                Text(battery.isCharging ? "Charging" : "Not charging")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(battery.percentage)%").font(WidgetStyle.value.monospacedDigit())
                         }
-                        Spacer()
-                        Text("\(battery.percentage)%").font(.title3.monospacedDigit())
+                        UsageBar(fraction: Double(battery.percentage) / 100,
+                                 color: battery.isCharging ? .green : battery.percentage <= 20 ? .orange : .primary)
                     }
+                    .widgetInset()
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
@@ -1366,30 +1290,6 @@ private func batterySymbol(_ percentage: Int, charging: Bool) -> String {
     }
 }
 
-private struct FocusTimerCompactView: View {
-    @ObservedObject var store: ProfileStore
-    var item: DockItem
-    var profileID: UUID
-
-    private var configuration: WidgetConfiguration { item.widgetConfiguration ?? WidgetConfiguration() }
-
-    var body: some View {
-        Group {
-            if configuration.focusStartedAt != nil, configuration.focusRemaining() > 0 {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(timerText(configuration.focusRemaining(at: context.date)))
-                        .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                }
-            } else {
-                Text(timerText(configuration.focusRemaining()))
-                    .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-        }
-    }
-}
-
 private struct FocusTimerPopoutView: View {
     @ObservedObject var store: ProfileStore
     var item: DockItem
@@ -1400,7 +1300,7 @@ private struct FocusTimerPopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             timerTextView
-                .font(.system(size: 34, weight: .medium, design: .rounded).monospacedDigit())
+                .font(WidgetStyle.hero.monospacedDigit())
                 .frame(maxWidth: .infinity, alignment: .center)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 if configuration.focusRemaining(at: context.date) <= 0 {
@@ -1482,7 +1382,7 @@ private struct StickyNotePopoutView: View {
                 .font(.caption).foregroundStyle(noteDraft.utf8.count > 1_048_576 ? Color.red : Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let noteSaveError {
-                Text(noteSaveError).font(.caption).foregroundStyle(.red)
+                Text(noteSaveError).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("Note not saved. " + noteSaveError)
             }
             Picker("Note", selection: noteBackgroundBinding) {
