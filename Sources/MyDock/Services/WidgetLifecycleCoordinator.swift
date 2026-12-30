@@ -54,12 +54,18 @@ final class WidgetLifecycleCoordinator {
                 jobs[item.id]?.cancel(); signatures[item.id] = signature
                 let remaining = signature.deadline.timeIntervalSince(now())
                 jobs[item.id] = Task { [weak self] in
-                    do { try await Task.sleep(for: .seconds(max(0, remaining))) } catch { return }
+                    // The sleep follows elapsed time and can end just short of the wall-clock deadline.
+                    var wait = remaining
+                    repeat {
+                        do { try await Task.sleep(for: .seconds(max(0, wait))) } catch { return }
+                        guard let current = self else { return }
+                        wait = signature.deadline.timeIntervalSince(current.now())
+                    } while wait > 0
                     guard let self, !Task.isCancelled, signatures[item.id] == signature else { return }
                     self.store?.updateWidgetConfiguration(itemID: item.id, in: profile.id) { c in
-                        if item.widgetKind == "Focus Timer", c.focusStartedAt == start, c.focusRemaining(at: self.now()) <= 0 {
+                        if item.widgetKind == "Focus Timer", c.focusStartedAt == start, c.focusRemaining(at: self.now()) <= 0.001 {
                             c.focusElapsedBeforeStart = Double(c.focusDurationSeconds); c.focusStartedAt = nil
-                        } else if c.countdownStartedAt == start, c.countdownRemaining(at: self.now()) <= 0 {
+                        } else if c.countdownStartedAt == start, c.countdownRemaining(at: self.now()) <= 0.001 {
                             c.countdownElapsedBeforeStart = Double(c.countdownDurationSeconds); c.countdownStartedAt = nil
                         }
                     }
