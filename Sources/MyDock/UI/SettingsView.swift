@@ -73,13 +73,6 @@ struct SettingsView: View {
                 }
                 .padding(12).background(Color.orange.opacity(0.12))
             }
-            if !embeddedInWorkspace { HStack {
-                Text("Settings").font(.title2.weight(.semibold))
-                Spacer()
-                Text("MyDock").font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 24).padding(.vertical, 14)
-            Divider() }
             if store.hasUnpersistedChanges || store.persistenceError != nil {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -152,7 +145,6 @@ struct SettingsView: View {
                                 }
                             }.padding(.horizontal, 12)
                         }
-                        Text("MyDock").font(.system(size: 11)).foregroundStyle(.secondary).padding(20)
                     }.frame(width: DockDesign.sidebarWidth).background(DockSidebarBackground())
                     Rectangle().fill(DockDesign.hairline).frame(width: 1)
                 }
@@ -360,12 +352,8 @@ struct SettingsView: View {
                         Text("This Dock can inherit app defaults or keep its full saved appearance. Editing a control creates a full Dock override.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    if appearanceProfileID != nil {
-                        Button("Reset to app defaults") {
-                            guard let id = appearanceProfileID, store.customProfiles.contains(where: { $0.id == id }) else { return }
-                            rememberAppearance(); store.setAppearance(nil, for: id)
-                        }
-                    } else {
+                    // For one Dock, "Use app defaults" above is the reset.
+                    if appearanceProfileID == nil {
                         Button("Reset app appearance defaults") {
                             updateAppearance { $0 = ProfileAppearance(settings: AppSettings()).applying(to: $0) }
                         }
@@ -419,14 +407,6 @@ struct SettingsView: View {
                         }
                     }
                     if [.liquidGlass, .liquidGlassClear].contains(appearanceSettings.customDockMaterial) {
-                        SettingsControlRow(title: "Glass finish") {
-                            Picker("Glass finish", selection: Binding(get: { appearanceSettings.customDockMaterial }, set: { value in
-                                updateAppearance { $0.customDockMaterial = value }
-                            })) {
-                                Text("Clear").tag(CustomDockMaterial.liquidGlassClear)
-                                Text("Frosted").tag(CustomDockMaterial.liquidGlass)
-                            }.pickerStyle(.segmented).frame(width: 220)
-                        }
                         HStack {
                             Text("Glass opacity")
                             Spacer()
@@ -635,7 +615,8 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     ForEach(permissionRows) { row in
                         HStack(alignment: .top, spacing: 12) {
-                            DockSymbolTile(symbol: row.symbol, color: row.granted ? .green : .gray, size: 26)
+                            Image(systemName: row.symbol).font(.system(size: 15)).foregroundStyle(.secondary)
+                                .frame(width: 24).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(row.name).font(.system(size: 13, weight: .medium))
                                 Text(row.explanation).font(DockDesign.caption).foregroundStyle(.secondary)
@@ -670,6 +651,7 @@ struct SettingsView: View {
                     Text("MyDock finds existing Codex and Claude Code accounts automatically. Sign in with the provider to connect a new account.")
                         .font(DockDesign.caption).foregroundStyle(.secondary)
                     AIAccountConnectionView(provider: .codex, allowsAccountActions: store.allowsSystemChanges)
+                    Divider()
                     AIAccountConnectionView(provider: .claude, allowsAccountActions: store.allowsSystemChanges, showsLimitsSetup: true)
                 }
                 ConnectionsCenterView(store: store)
@@ -795,7 +777,8 @@ struct SettingsView: View {
 
     private func integrationSummary(_ title: String, symbol: String, connected: Bool) -> some View {
         HStack(spacing: 12) {
-            DockSymbolTile(symbol: symbol, color: .indigo, size: 26)
+            Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(.secondary)
+                .frame(width: 24).accessibilityHidden(true)
             Text(title).font(.system(size: 13, weight: .medium))
             Spacer()
             DockStatusChip(text: connected ? "Connected" : "Not connected", color: connected ? .green : .gray)
@@ -883,7 +866,8 @@ struct SettingsView: View {
                 .background(appearanceSettings.customDockMaterial == material ? DockDesign.accent.opacity(0.06) : .clear,
                             in: RoundedRectangle(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10)
-                    .stroke(appearanceSettings.customDockMaterial == material ? DockDesign.accent : DockDesign.Outline.color(accessibility.contrast),
+                    .stroke(appearanceSettings.customDockMaterial == material ? DockDesign.accent
+                            : accessibility.contrast == .increased ? DockDesign.Outline.color(accessibility.contrast) : .clear,
                             lineWidth: appearanceSettings.customDockMaterial == material ? 1.5 : DockDesign.Outline.controlWidth(accessibility.contrast)))
         }
         .buttonStyle(.plain).accessibilityLabel(title)
@@ -1248,7 +1232,9 @@ private struct SettingsTabButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                DockSymbolTile(symbol: page.symbol, color: page.designColor, size: 26)
+                Image(systemName: page.symbol).font(.system(size: 16))
+                    .foregroundStyle(selected ? DockDesign.accent : Color.secondary)
+                    .frame(height: 20).accessibilityHidden(true)
                 Text(page.title).font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .foregroundStyle(selected ? Color.primary : Color.secondary)

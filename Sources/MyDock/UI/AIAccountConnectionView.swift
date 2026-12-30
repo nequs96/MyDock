@@ -17,8 +17,8 @@ struct AIAccountConnectionView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: provider == .codex ? "terminal" : "sparkle")
-                    .font(.system(size: 16, weight: .medium)).foregroundStyle(DockDesign.accent)
-                    .frame(width: 32, height: 32).background(DockDesign.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .font(.system(size: 16, weight: .medium)).foregroundStyle(.secondary)
+                    .frame(width: 24).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(provider == .claude ? "Claude Code" : "Codex").font(.system(size: 13, weight: .semibold))
                     Text(checking ? "Looking for an account on this Mac…" : status?.message ?? "Find an account already signed in on this Mac")
@@ -55,7 +55,7 @@ struct AIAccountConnectionView: View {
             }
             if let message { Text(message).font(DockDesign.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
-        .padding(12).modifier(AppSurface())
+        .padding(.vertical, DockDesign.Space.xxs)
         .task(id: provider) { await findAccount(refreshData: false) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await findAccount(refreshData: true) }

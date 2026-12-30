@@ -26,28 +26,20 @@ struct OnboardingView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
-                    DockSymbolTile(symbol: "dock.rectangle", color: DockDesign.accent, size: 32)
-                    Text("MyDock").font(.system(size: 20, weight: .bold))
-                }.padding(.top, 32).padding(.bottom, 10)
-                Text("Make room for what matters.").font(DockDesign.caption).foregroundStyle(.secondary)
-                    .padding(.bottom, 32)
+                Text("MyDock").font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 10).padding(.top, 32).padding(.bottom, 24)
                 ForEach(Array(["Welcome", "Your profile", "Placement", "Review"].enumerated()), id: \.offset) { index, title in
                     HStack(spacing: 10) {
                         Image(systemName: index < step ? "checkmark.circle.fill" : "\(index + 1).circle")
                             .foregroundStyle(index == step ? DockDesign.accent : Color.secondary).frame(width: 20)
-                        Text(title).font(DockDesign.body)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                        .background(index == step ? DockDesign.selection : .clear, in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+                        Text(title).font(.system(size: 13, weight: index == step ? .semibold : .regular))
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 8)
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(index == step ? .isSelected : [])
                         .foregroundStyle(index <= step ? Color.primary : Color.secondary)
-                        .padding(.bottom, 4)
                 }
                 Spacer()
-                Text("Set up once. Refine anytime.").font(.system(size: 11)).foregroundStyle(.tertiary)
-            }.padding(.horizontal, 20).padding(.bottom, 24).frame(width: 212).background(DockDesign.sidebar)
-            Rectangle().fill(DockDesign.hairline).frame(width: 1)
+            }.padding(.horizontal, 16).padding(.bottom, 24).frame(width: 200).background(DockDesign.sidebar)
             VStack(alignment: .leading, spacing: 24) {
                 DockScreenHeader(eyebrow: "Step \(step + 1) of 4", title: stepTitle, subtitle: stepSubtitle)
                 DockScrollView {
@@ -106,14 +98,12 @@ struct OnboardingView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(mode.title).font(.headline)
                             Text(description(for: mode)).font(.callout).foregroundStyle(.secondary)
-                            Text(DockProfileStatus.nativeConsequence(for: mode)).font(DockDesign.caption).foregroundStyle(.tertiary)
+                            Text(DockProfileStatus.nativeConsequence(for: mode)).font(DockDesign.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                     }
                     .padding(12).frame(minHeight: 88).contentShape(Rectangle())
-                    .background(setupMode == mode ? DockDesign.accent.opacity(0.10) : DockDesign.card, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
-                        .strokeBorder(setupMode == mode ? DockDesign.accent : DockDesign.hairline, lineWidth: setupMode == mode ? 1.5 : 1))
+                    .background(setupMode == mode ? DockDesign.selection : DockDesign.card, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(setupMode == mode ? .isSelected : [])
@@ -148,9 +138,7 @@ struct OnboardingView: View {
                                         Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(selected ? DockDesign.accent : Color.secondary)
                                     }
                                 }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(selected ? DockDesign.accent.opacity(0.10) : DockDesign.card, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
-                                        .strokeBorder(selected ? DockDesign.accent : DockDesign.hairline, lineWidth: selected ? 1.5 : 1))
+                                    .background(selected ? DockDesign.selection : Color.clear, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous))
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(selected ? .isSelected : [])
@@ -199,11 +187,9 @@ struct OnboardingView: View {
     }
 
     private var placementPreview: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Placement preview").font(.headline)
+        VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: dockPosition == .bottom ? .bottom : (dockPosition == .left ? .leading : .trailing)) {
-                RoundedRectangle(cornerRadius: 12).fill(DockDesign.sidebar)
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(DockDesign.hairline, lineWidth: 0.5))
+                RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous).fill(DockDesign.sidebar)
                 Group {
                     if dockPosition == .bottom {
                         HStack(spacing: 10) { previewIcons }
@@ -218,9 +204,9 @@ struct OnboardingView: View {
             .frame(height: 160)
             Text(previewSummary).font(.caption).foregroundStyle(.secondary)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(AppSurface())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Placement preview, \(previewSummary)")
     }
 
     @ViewBuilder private var previewIcons: some View {

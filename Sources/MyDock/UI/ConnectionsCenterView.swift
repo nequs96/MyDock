@@ -71,7 +71,7 @@ struct ConnectionsCenterView: View {
                     Menu("Manage") {
                         Button("Test Connection") { Task { await test(row) } }
                         Button("Replace Credentials…") {
-                            provider = row.kind; name = row.name; replacingID = row.identifier; secret = ""; connectionFormExpanded = true
+                            provider = row.kind; name = row.name; replacingID = row.identifier; secret = ""; clientID = ""; connectionFormExpanded = true
                             domain = ShopifyConnectionDirectory.stores().first(where: { $0.id == row.identifier })?.domain ?? ""
                         }
                         Menu("Assign to widget") {

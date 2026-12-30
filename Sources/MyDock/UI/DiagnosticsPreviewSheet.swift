@@ -37,7 +37,7 @@ struct DiagnosticsPreviewSheet: View {
                 Text("\(payload.data.count.formatted()) bytes").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Save Reviewed Report…", action: save).keyboardShortcut(.defaultAction)
+                Button("Save Reviewed Report…", action: save).buttonStyle(DockButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 620, height: 540)
     }

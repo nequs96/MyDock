@@ -50,7 +50,9 @@ struct KeyboardShortcutEditor: View {
 
             HStack {
                 Spacer()
-                Button(isRecording ? "Cancel" : "Done", action: onClose)
+                Button(isRecording ? "Cancel" : "Done") {
+                    if isRecording { isRecording = false; message = nil } else { onClose() }
+                }
                 Button(isRecording ? "Listening…" : "Record Shortcut") { isRecording = true; message = nil }
                     .buttonStyle(DockButtonStyle(primary: true))
             }

@@ -22,7 +22,7 @@ enum DockDesign {
         static let control: CGFloat = 8
         static let input: CGFloat = 9
         static let row: CGFloat = 9
-        static let group: CGFloat = 14
+        static let group: CGFloat = 12
         static let preview: CGFloat = 16
         static let floating: CGFloat = 16
         static let stage: CGFloat = 22
@@ -44,9 +44,9 @@ enum DockDesign {
     static let rowHeight: CGFloat = 36
     static let controlHeight: CGFloat = 30
     static let settingsWidth: CGFloat = 820
-    static let title = Font.system(size: 28, weight: .bold)
+    static let title = Font.system(size: 22, weight: .semibold)
     static let headerTitle = Font.system(size: 20, weight: .semibold)
-    static let pageTitle = Font.system(size: 22, weight: .bold)
+    static let pageTitle = Font.system(size: 22, weight: .semibold)
     static let sectionTitle = Font.system(size: 13, weight: .semibold)
     static let body = Font.system(size: 13)
     static let caption = Font.system(size: 12)
@@ -165,13 +165,14 @@ struct MyDockInterfaceStyle: ViewModifier {
     }
 }
 
+/// A quiet grouped surface. It is told apart by its fill; Increase Contrast adds an outline.
 struct AppSurface: ViewModifier {
     @DockAccessibilityStyle() private var accessibility
     private var contrast: ColorSchemeContrast { accessibility.contrast }
     var radius: CGFloat = DockDesign.Radius.group
     func body(content: Content) -> some View {
         content.background(DockDesign.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(DockDesign.Outline.color(contrast), lineWidth: DockDesign.Outline.controlWidth(contrast)))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(contrast == .increased ? DockDesign.Outline.color(contrast) : Color.clear, lineWidth: DockDesign.Outline.controlWidth(contrast)))
     }
 }
 
@@ -213,7 +214,7 @@ struct DockButtonStyle: ButtonStyle {
                 .frame(minWidth: icon ? height : nil, minHeight: height)
                 .background(background, in: shape)
                 .overlay(shape.fill(.white.opacity(primary && hovered && enabled ? 0.10 : 0)))
-                .overlay(shape.strokeBorder(contrast == .increased ? DockDesign.Outline.color(contrast) : primary ? Color.white.opacity(0.14) : Color.clear,
+                .overlay(shape.strokeBorder(contrast == .increased ? DockDesign.Outline.color(contrast) : Color.clear,
                                             lineWidth: DockDesign.Outline.controlWidth(contrast)))
                 .overlay(shape.fill(.black.opacity(configuration.isPressed ? 0.14 : 0)))
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
@@ -312,9 +313,9 @@ struct DockSidebarHeader<Accessory: View>: View {
     var symbol: String
     @ViewBuilder var accessory: Accessory
     var body: some View {
-        HStack(spacing: 10) {
-            DockSymbolTile(symbol: symbol, color: DockDesign.accent, size: 28)
-            Text(title).font(.system(size: 17, weight: .bold))
+        HStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(title).font(.system(size: 15, weight: .semibold))
             Spacer(minLength: 0)
             accessory
         }.padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 14)
@@ -378,14 +379,11 @@ struct SettingsSwitchStyle: ToggleStyle {
 struct SettingsPageHeader: View {
     var page: MyDockSettingsPage
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            DockSymbolTile(symbol: page.symbol, color: page.designColor, size: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(page.title).font(DockDesign.pageTitle).accessibilityAddTraits(.isHeader)
-                Text(page.designDescription).font(DockDesign.body).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6)
+        VStack(alignment: .leading, spacing: DockDesign.Space.xxs) {
+            Text(page.title).font(DockDesign.pageTitle).accessibilityAddTraits(.isHeader)
+            Text(page.designDescription).font(DockDesign.body).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -393,43 +391,39 @@ struct SettingsSidebarLabel: View {
     var page: MyDockSettingsPage
     var body: some View {
         HStack(spacing: 10) {
-            DockSymbolTile(symbol: page.symbol, color: page.designColor, size: 22)
+            Image(systemName: page.symbol).foregroundStyle(.secondary).frame(width: 20).accessibilityHidden(true)
             Text(page.title).font(DockDesign.body)
         }
     }
 }
 
-/// System Settings style symbol tile. Decorative: the adjacent text carries the meaning.
+/// Flat tinted symbol tile. Decorative: the adjacent text carries the meaning.
 struct DockSymbolTile: View {
     var symbol: String
     var color: Color
     var size: CGFloat = 24
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-            .fill(color.gradient)
-            .overlay(Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(.white))
+            .fill(color.opacity(0.12))
+            .overlay(Image(systemName: symbol).font(.system(size: size * 0.5, weight: .medium)).foregroundStyle(color))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
 }
 
-/// Small status pill used for connection and permission states.
+/// Dot and label used for connection and permission states.
 struct DockStatusChip: View {
     var text: String
     var color: Color
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
-            Text(text).font(.system(size: 11, weight: .medium)).lineLimit(1)
-        }.padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color.opacity(0.14), in: Capsule())
+            Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+        }.padding(.vertical, 3)
     }
 }
 
 extension MyDockSettingsPage {
-    var designColor: Color {
-        switch self { case .general: .gray; case .dock: .blue; case .appearance: .purple; case .behavior: .orange; case .shortcuts: .pink; case .integrations: .green; case .permissions: .teal }
-    }
     var designDescription: String {
         switch self {
         case .general: "Manage your saved layouts, backups, and app preferences."

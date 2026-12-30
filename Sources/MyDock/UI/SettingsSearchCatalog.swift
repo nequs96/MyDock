@@ -65,7 +65,7 @@ struct SettingsSearchResults: View {
     var body: some View {
         DockScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Search results").font(DockDesign.title)
+                Text("Search results").font(DockDesign.pageTitle).accessibilityAddTraits(.isHeader)
                 Text("Settings matching “\(query)”").font(DockDesign.body).foregroundStyle(.secondary)
                 let matches = SettingsSearchCatalog.matches(query)
                 if matches.isEmpty { Text("No matching settings. Try a feature or control name.").foregroundStyle(.secondary) }
