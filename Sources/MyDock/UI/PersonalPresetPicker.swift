@@ -8,9 +8,9 @@ struct PersonalPresetPicker: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Personal presets").font(.system(size: 13, weight: .semibold))
+                Text("Personal presets").font(.islandCardTitle)
                 Spacer()
                 Button("Import…") { importPreset() }
             }
@@ -28,6 +28,8 @@ struct PersonalPresetPicker: View {
             }
             if let message = message ?? library.errorMessage { Text(message).font(.caption).foregroundStyle(.secondary) }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 14)
     }
     private func importPreset() {
         let panel = NSOpenPanel(); panel.allowedContentTypes = [.json]; panel.allowsMultipleSelection = false

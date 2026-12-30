@@ -90,22 +90,17 @@ struct DockManagerView: View {
         HStack(spacing: 0) {
             if sidebarVisible {
                 profileSidebar
-                Rectangle().fill(DockDesign.hairline).frame(width: 1)
+                    .padding(.leading, 12).padding(.vertical, 12)
+                    .padding(.trailing, showsSettings ? 12 : 0)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
             }
             Group {
                 if showsSettings { SettingsView(store: store, embeddedInWorkspace: true, sidebarVisible: false) }
-                else if let profile = selectedProfile { editor(for: profile) }
-                else {
-                    VStack(spacing: 16) {
-                        EmptyStateView(title: "Choose a Dock", symbol: "dock.rectangle",
-                                       detail: "Create a profile to arrange your apps and widgets.")
-                            .frame(maxHeight: 200)
-                        Button("Create Dock") { prepareCreation() }
-                            .buttonStyle(DockButtonStyle(primary: true))
-                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                else if let profile = selectedProfile { editor(for: profile).padding(12) }
+                else { noSelection.padding(12) }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .animation(reduceMotion ? nil : DockDesign.Motion.disclosure, value: sidebarVisible)
         .frame(minHeight: 520)
         .background(DockDesign.page)
         .background(GeometryReader { geometry in
@@ -124,10 +119,8 @@ struct DockManagerView: View {
                         .controlSize(.small)
                         .disabled(!store.canRetryPersistence)
                 }
-                .padding(11)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-                .padding(12)
+                .islandCard(padding: 12, floating: true)
+                .padding(20)
                 .zIndex(20)
             }
         }
@@ -234,34 +227,61 @@ struct DockManagerView: View {
         }
     }
 
+    private var noSelection: some View {
+        VStack(spacing: 16) {
+            EmptyStateView(title: "Choose a Dock", symbol: "dock.rectangle",
+                           detail: "Create a profile to arrange your apps and widgets.")
+                .frame(maxHeight: 200)
+            Button("Create Dock") { prepareCreation() }
+                .buttonStyle(DockButtonStyle(primary: true))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 24)
+    }
+
     private var profileSidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DockSidebarHeader(title: "MyDock", symbol: "dock.rectangle") { EmptyView() }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("MyDock").font(.islandHero)
+                Spacer(minLength: 0)
+                IslandTag(text: "\(store.state.profiles.count) " + (store.state.profiles.count == 1 ? "Dock" : "Docks"))
+            }.padding(.horizontal, 4)
             if store.state.profiles.count > 8 {
-                DockSearchField(placeholder: "Find a Dock", text: $profileSearch).padding(.horizontal, 16)
+                DockSearchField(placeholder: "Find a Dock", text: $profileSearch)
             }
-            SidebarSectionTitle(title: "Docks").padding(.leading, 12)
-            DockScrollView {
-                VStack(spacing: 2) {
+            DockScrollView(showsIndicators: false) {
+                VStack(spacing: 10) {
                     ForEach(filteredProfiles) { sidebarProfile($0) }
                     if filteredProfiles.isEmpty && !store.state.profiles.isEmpty {
                         Text("No matching Dock").font(DockDesign.caption).foregroundStyle(.secondary).padding(12)
                     }
-                }.padding(.horizontal, 12)
+                }.padding(1)
             }
-            VStack(spacing: 2) {
-                SidebarRow { Label("New Dock", systemImage: "plus") } action: { prepareCreation() }
-                    .contextMenu {
-                        Button("New macOS Dock") { prepareCreation(kind: .native) }
-                        Button("Import Current macOS Dock") { prepareCreation(kind: .native, source: "Current macOS Dock") }
-                    }
-                SidebarRow { Label("Presets", systemImage: "square.grid.2x2") } action: { showingPresets = true }
-                SidebarRow(selected: showsSettings) { Label("Settings", systemImage: "gearshape") } action: { openSettings() }
-                if !store.state.settings.onboardingComplete {
-                    SidebarRow { Label("Finish setup", systemImage: "checkmark.circle") } action: { onContinueSetup() }
-                }
-            }.padding(12)
-        }.frame(width: DockDesign.sidebarWidth).background(DockSidebarBackground())
+            sidebarFooter
+        }
+        .frame(width: 224)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 14)
+    }
+
+    private var sidebarFooter: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { prepareCreation() } label: {
+                Label("New Dock", systemImage: "plus").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(DockButtonStyle(primary: true))
+            .contextMenu {
+                Button("New macOS Dock") { prepareCreation(kind: .native) }
+                Button("Import Current macOS Dock") { prepareCreation(kind: .native, source: "Current macOS Dock") }
+            }
+            HStack(spacing: 8) {
+                IslandChip(title: "Presets", symbol: "square.grid.2x2") { showingPresets = true }
+                IslandChip(title: "Settings", symbol: "gearshape", selected: showsSettings) { openSettings() }
+            }
+            if !store.state.settings.onboardingComplete {
+                IslandChip(title: "Finish setup", symbol: "checkmark.circle") { onContinueSetup() }
+            }
+        }
     }
 
     /// The search field only appears for long lists, so a leftover query must not hide Docks once it is gone.
@@ -271,20 +291,13 @@ struct DockManagerView: View {
     }
 
     private func sidebarProfile(_ profile: DockProfile) -> some View {
-        SidebarRow(selected: !showsSettings && selectedProfileID == profile.id) {
-            HStack(spacing: 10) {
-                Image(systemName: profile.kind == .native ? "macwindow" : "dock.rectangle")
-                    .foregroundStyle((DockProfileColor(rawValue: profile.color) ?? .blue).displayColor)
-                    .frame(width: 20).accessibilityHidden(true)
-                    .help(profile.kind == .native ? "Saved macOS Dock" : "Custom Dock")
-                Text(profile.name).font(DockDesign.body).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-                if isActive(profile) {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                        .accessibilityLabel(profile.kind == .native ? "Applied macOS layout" : "Active Dock")
-                }
-            }
-        } action: { requestProfileSelection(profile.id); openDocks() }
+        let selected = !showsSettings && selectedProfileID == profile.id
+        return Button { requestProfileSelection(profile.id); openDocks() } label: {
+            sidebarCard(profile)
+                .islandCard(radius: 18, padding: 12, selected: selected, hoverable: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .help(profile.name)
         .accessibilityLabel(sidebarAccessibilityLabel(for: profile))
         .contextMenu {
@@ -297,31 +310,35 @@ struct DockManagerView: View {
         }
     }
 
+    private func sidebarCard(_ profile: DockProfile) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Image(systemName: profile.kind == .native ? "macwindow" : "dock.rectangle")
+                    .foregroundStyle((DockProfileColor(rawValue: profile.color) ?? .blue).displayColor)
+                    .accessibilityHidden(true)
+                    .help(profile.kind == .native ? "Saved macOS Dock" : "Custom Dock")
+                Text(profile.name).font(.islandCardTitle).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
+                if isActive(profile) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(.green)
+                        .accessibilityLabel(profile.kind == .native ? "Applied macOS layout" : "Active Dock")
+                }
+            }
+            DockMiniature(profile: profile)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func sidebarAccessibilityLabel(for profile: DockProfile) -> String {
         let status = DockProfileStatus(profile: profile, settings: store.state.settings)
         let kind = profile.kind == .native ? "Saved macOS Dock layout" : "Custom Dock"
         return status.isCurrent ? "\(profile.name), \(kind), \(status.label)" : "\(profile.name), \(kind)"
     }
 
+    private var showsInspector: Bool { showingDockInspector || !selectedItemIDs.isEmpty }
+
     private func editor(for profile: DockProfile) -> some View {
-        let status = DockProfileStatus(profile: profile, settings: store.state.settings)
-        return VStack(spacing: 0) {
-            editorHeader(for: profile, status: status)
-            GeometryReader { geometry in
-                DockScrollView {
-                VStack(spacing: geometry.size.height < 600 ? 16 : 24) {
-                    Spacer(minLength: 16)
-                    editorStage(for: profile)
-                    if showingDockInspector || !selectedItemIDs.isEmpty {
-                        workspaceInspector(profile).frame(maxWidth: min(520, geometry.size.width - 48))
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    Spacer(minLength: 16)
-                    Text("Drag to arrange · Click to edit · ⌘K to search").font(.system(size: 11)).foregroundStyle(.tertiary)
-                        .padding(.bottom, 16)
-                }.frame(maxWidth: .infinity).frame(minHeight: geometry.size.height)
-                }
-            }
+        GeometryReader { geometry in
+            editorLayout(for: profile, size: geometry.size)
         }
         .animation(reduceMotion ? nil : DockDesign.Motion.disclosure, value: showingDockInspector)
         .animation(reduceMotion ? nil : DockDesign.Motion.disclosure, value: selectedItemIDs.isEmpty)
@@ -330,43 +347,58 @@ struct DockManagerView: View {
             navigateSelection(in: profile, forward: direction == .right || direction == .down, extending: false)
         }
         .onDeleteCommand { if !renamingProfile { removeSelectedItems(from: profile) } }
-        .background {
-            Group {
-                Button("Configure selected item") { if selectedItemIDs.count == 1, let item = profile.items.first(where: { selectedItemIDs.contains($0.id) }) { configureItem(item) } }.keyboardShortcut(.return, modifiers: [])
-                Button("Extend selection left") { navigateSelection(in: profile, forward: false, extending: true) }.keyboardShortcut(.leftArrow, modifiers: .shift)
-                Button("Extend selection right") { navigateSelection(in: profile, forward: true, extending: true) }.keyboardShortcut(.rightArrow, modifiers: .shift)
-                Button("Move left") { moveSelection(.left, in: profile) }.keyboardShortcut(.leftArrow, modifiers: .command)
-                Button("Move right") { moveSelection(.right, in: profile) }.keyboardShortcut(.rightArrow, modifiers: .command)
-            }.hidden()
-                // While renaming, Return and the arrow chords belong to the text field.
-                .disabled(renamingProfile)
+        .background { editorShortcuts(for: profile) }
+    }
+
+    private func editorShortcuts(for profile: DockProfile) -> some View {
+        Group {
+            Button("Configure selected item") { if selectedItemIDs.count == 1, let item = profile.items.first(where: { selectedItemIDs.contains($0.id) }) { configureItem(item) } }.keyboardShortcut(.return, modifiers: [])
+            Button("Extend selection left") { navigateSelection(in: profile, forward: false, extending: true) }.keyboardShortcut(.leftArrow, modifiers: .shift)
+            Button("Extend selection right") { navigateSelection(in: profile, forward: true, extending: true) }.keyboardShortcut(.rightArrow, modifiers: .shift)
+            Button("Move left") { moveSelection(.left, in: profile) }.keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("Move right") { moveSelection(.right, in: profile) }.keyboardShortcut(.rightArrow, modifiers: .command)
+        }.hidden()
+            // While renaming, Return and the arrow chords belong to the text field.
+            .disabled(renamingProfile)
+    }
+
+    /// Wide windows place the inspector island beside the stage; narrow ones stack it underneath.
+    @ViewBuilder private func editorLayout(for profile: DockProfile, size: CGSize) -> some View {
+        if size.width >= 760 {
+            HStack(alignment: .top, spacing: 12) {
+                editorColumn(for: profile)
+                if showsInspector {
+                    DockScrollView(showsIndicators: false) { workspaceInspector(profile).padding(1) }
+                        .frame(width: 290)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+        } else {
+            DockScrollView(showsIndicators: false) {
+                VStack(spacing: 12) {
+                    editorColumn(for: profile)
+                        .frame(height: max(440, size.height - (showsInspector ? 160 : 0)))
+                    if showsInspector {
+                        workspaceInspector(profile)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }.padding(1)
+            }
         }
     }
 
+    private func editorColumn(for profile: DockProfile) -> some View {
+        let status = DockProfileStatus(profile: profile, settings: store.state.settings)
+        return VStack(alignment: .leading, spacing: 12) {
+            editorHeader(for: profile, status: status)
+            editorStage(for: profile)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
     private func editorHeader(for profile: DockProfile, status: DockProfileStatus) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                if renamingProfile {
-                    TextField("Dock name", text: $renameText)
-                        .font(DockDesign.headerTitle).textFieldStyle(.plain)
-                        .focused($profileNameFocused).frame(maxWidth: 360)
-                        .accessibilityIdentifier("manager.profile.name")
-                        .id(profile.id)
-                        .onChange(of: renameText) { value in
-                            if renamingProfile { updateProfileName(value) }
-                        }
-                        .onSubmit {
-                            updateProfileName(renameText)
-                            if saveDraft() { renamingProfile = false }
-                        }
-                } else {
-                    Text(profile.name).font(DockDesign.headerTitle).lineLimit(1).truncationMode(.tail)
-                        .onTapGesture(count: 2) { beginRename(profile) }
-                        .accessibilityAction(named: "Rename Dock") { beginRename(profile) }
-                        .accessibilityAddTraits(.isHeader)
-                        .help(profile.name + " · Double-click to rename")
-                        .accessibilityLabel(profile.name)
-                }
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                profileTitle(for: profile)
                 Text(status.workspaceCaption(for: profile.kind, setupMode: store.state.settings.setupMode))
                     .font(DockDesign.caption).foregroundStyle(.secondary).lineLimit(2)
             }
@@ -375,114 +407,202 @@ struct DockManagerView: View {
                 if saveStatus.hasPrefix("Couldn’t") { Button(saveStatus) { scheduleAutosave() }.buttonStyle(.plain).foregroundStyle(.orange) }
                 else { Text(saveStatus).font(DockDesign.caption).foregroundStyle(.secondary) }
             }
-            if isActive(profile) {
-                Button { showingActiveStatus.toggle() } label: {
-                    DockStatusChip(text: status.label, color: status.showsActiveIndicator ? .green : .gray)
-                }.buttonStyle(.plain).help(profile.kind == .native ? "Applied macOS Dock layout" : "Active Dock")
-                    .popover(isPresented: $showingActiveStatus) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(profile.kind == .native ? "Applied to macOS Dock" : "Active on this Mac").font(DockDesign.sectionTitle)
-                            Text(status.workspaceCaption(for: profile.kind, setupMode: store.state.settings.setupMode)).font(DockDesign.caption).foregroundStyle(.secondary)
-                            if status == .applied(hidden: true) { Text("The macOS Dock is hidden in replacement mode.").font(DockDesign.caption).foregroundStyle(.secondary) }
-                            if profile.kind == .custom {
-                                Button("Deactivate") { showingActiveStatus = false; store.setActiveCustomProfile(nil) }
-                            }
-                        }.padding(20)
+            if isActive(profile) { activeStatusButton(for: profile, status: status) }
+        }.padding(.horizontal, 8).padding(.top, 4)
+    }
+
+    @ViewBuilder private func profileTitle(for profile: DockProfile) -> some View {
+        if renamingProfile {
+            TextField("Dock name", text: $renameText)
+                .font(.islandHero).textFieldStyle(.plain)
+                .focused($profileNameFocused).frame(maxWidth: 360)
+                .accessibilityIdentifier("manager.profile.name")
+                .id(profile.id)
+                .onChange(of: renameText) { value in
+                    if renamingProfile { updateProfileName(value) }
+                }
+                .onSubmit {
+                    updateProfileName(renameText)
+                    if saveDraft() { renamingProfile = false }
+                }
+        } else {
+            Text(profile.name).font(.islandHero).lineLimit(1).truncationMode(.tail)
+                .onTapGesture(count: 2) { beginRename(profile) }
+                .accessibilityAction(named: "Rename Dock") { beginRename(profile) }
+                .accessibilityAddTraits(.isHeader)
+                .help(profile.name + " · Double-click to rename")
+                .accessibilityLabel(profile.name)
+        }
+    }
+
+    private func activeStatusButton(for profile: DockProfile, status: DockProfileStatus) -> some View {
+        Button { showingActiveStatus.toggle() } label: {
+            DockStatusChip(text: status.label, color: status.showsActiveIndicator ? .green : .gray)
+                .padding(.horizontal, 12).frame(height: DockDesign.controlHeight)
+                .background(DockDesign.card, in: Capsule())
+                .contentShape(Capsule())
+        }.buttonStyle(.plain).help(profile.kind == .native ? "Applied macOS Dock layout" : "Active Dock")
+            .popover(isPresented: $showingActiveStatus) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(profile.kind == .native ? "Applied to macOS Dock" : "Active on this Mac").font(DockDesign.sectionTitle)
+                    Text(status.workspaceCaption(for: profile.kind, setupMode: store.state.settings.setupMode)).font(DockDesign.caption).foregroundStyle(.secondary)
+                    if status == .applied(hidden: true) { Text("The macOS Dock is hidden in replacement mode.").font(DockDesign.caption).foregroundStyle(.secondary) }
+                    if profile.kind == .custom {
+                        Button("Deactivate") { showingActiveStatus = false; store.setActiveCustomProfile(nil) }
                     }
-            } else {
-                Button(DockProfileStatus.actionTitle(for: profile.kind)) { useProfile(profile) }.buttonStyle(DockButtonStyle(primary: true)).disabled(!draftCanBeSaved)
+                }.padding(20)
+            }
+    }
+
+    /// The hero island: the Dock being edited, with the floating action capsule at its foot.
+    private func editorStage(for profile: DockProfile) -> some View {
+        let tint = (DockProfileColor(rawValue: profile.color) ?? .blue).displayColor
+        let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.stage, style: .continuous)
+        return VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                IslandTag(text: profile.kind == .native ? "macOS Dock layout" : "Custom Dock",
+                          symbol: profile.kind == .native ? "macwindow" : "dock.rectangle")
+                IslandTag(text: "\(profile.items.count) " + (profile.items.count == 1 ? "item" : "items"))
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 0)
+            stageContent(for: profile)
+            Spacer(minLength: 0)
+            Text("Drag to arrange · Click to edit · ⌘K to search").font(.system(size: 11)).foregroundStyle(.secondary)
+            actionCapsule(for: profile)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.04)], startPoint: .top, endPoint: .bottom), in: shape)
+        .background(DockDesign.card, in: shape)
+        .overlay(shape.strokeBorder(DockDesign.hairline, lineWidth: 1))
+    }
+
+    @ViewBuilder private func stageContent(for profile: DockProfile) -> some View {
+        if profile.items.isEmpty {
+            emptyStage(for: profile)
+        } else {
+            DockCanvas(store: store, profile: profile, selection: $selectedItemIDs, cursor: selectionCursorID,
+                       select: { selectItem($0, commandPressed: $1, shiftPressed: $2) },
+                       move: { ids, before in guard selectedProfileID == profile.id else { return }; updateDraft { $0.items = DockItemOrderingPolicy.moving($0.items, ids: ids, before: before) } },
+                       configure: { configureItem($0) }, remove: { removeItem($0.id, from: profile.id) },
+                       replace: { replaceItem($0) }, duplicate: { duplicateItem($0) },
+                       addURLs: { urls, before in _ = insertDroppedURLs(urls, before: before, into: profile) })
+        }
+    }
+
+    private func emptyStage(for profile: DockProfile) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.stage, style: .continuous)
+        return VStack(spacing: 10) {
+            Image(systemName: "plus.rectangle.on.rectangle").font(.system(size: 36, weight: .light))
+                .foregroundStyle(emptyDropActive ? DockDesign.accent : Color.secondary).accessibilityHidden(true)
+            Text("Your Dock is empty").font(.islandTitle)
+            Text(profile.kind == .native ? "Add apps to save a macOS Dock layout." : "Add the apps and widgets you want available here.")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(16).frame(maxWidth: 480).frame(height: 180)
+        .background(emptyDropActive ? DockDesign.accent.opacity(0.08) : Color.clear, in: shape)
+        .overlay(shape.strokeBorder(emptyDropActive ? DockDesign.accent : Color.secondary.opacity(0.3),
+                                    style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+        .overlay {
+            DockCanvasDragSurface(profileID: profile.id, items: [], frames: [:], selection: [],
+                                  select: { _, _, _ in }, hover: { _, active in emptyDropActive = active }, lift: { _ in },
+                                  drop: { values, _ in
+                emptyDropActive = false
+                let urls = values.compactMap { if case .url(let url) = $0 { return url }; return nil }
+                return insertDroppedURLs(urls, before: nil, into: profile)
+            })
+        }
+    }
+
+    private func actionCapsule(for profile: DockProfile) -> some View {
+        HStack(spacing: 8) {
+            Button { libraryMode = .add } label: { Label("Add Item", systemImage: "plus") }
+                .buttonStyle(DockButtonStyle(primary: true)).accessibilityIdentifier("manager.add-item")
+            if profile.kind == .custom {
+                Button { showingDockInspector.toggle(); clearItemSelection() } label: { Image(systemName: "slider.horizontal.3") }
+                    .buttonStyle(DockButtonStyle(icon: true)).help("Edit Dock appearance").accessibilityLabel("Edit Dock appearance")
+            }
+            Button { libraryMode = .command } label: { Image(systemName: "magnifyingglass") }
+                .buttonStyle(DockButtonStyle(icon: true)).help("Search MyDock (⌘K)").accessibilityLabel("Open command library")
+            if !isActive(profile) {
+                Button(DockProfileStatus.actionTitle(for: profile.kind)) { useProfile(profile) }
+                    .buttonStyle(DockButtonStyle(primary: true)).disabled(!draftCanBeSaved)
                     .help(DockProfileStatus.actionHelp(for: profile.kind))
             }
             profileActions(for: profile)
-        }.padding(.horizontal, 24).padding(.vertical, 14)
-    }
-
-    /// The canvas sits directly on the page, with its two main actions underneath.
-    private func editorStage(for profile: DockProfile) -> some View {
-        VStack(spacing: 12) {
-            if profile.items.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "plus.rectangle.on.rectangle").font(.system(size: 30, weight: .light))
-                        .foregroundStyle(emptyDropActive ? DockDesign.accent : Color.secondary).accessibilityHidden(true)
-                    Text("Your Dock is empty").font(.system(size: 17, weight: .semibold))
-                    Text(profile.kind == .native ? "Add apps to save a macOS Dock layout." : "Add the apps and widgets you want available here.").foregroundStyle(.secondary)
-                }.frame(maxWidth: 480).frame(height: 140)
-                    .background(emptyDropActive ? DockDesign.accent.opacity(0.08) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
-                        .strokeBorder(emptyDropActive ? DockDesign.accent : Color.secondary.opacity(0.25),
-                                      style: StrokeStyle(lineWidth: 1, dash: [6, 4])))
-                    .overlay {
-                        DockCanvasDragSurface(profileID: profile.id, items: [], frames: [:], selection: [],
-                                              select: { _, _, _ in }, hover: { _, active in emptyDropActive = active }, lift: { _ in },
-                                              drop: { values, _ in
-                            emptyDropActive = false
-                            let urls = values.compactMap { if case .url(let url) = $0 { return url }; return nil }
-                            return insertDroppedURLs(urls, before: nil, into: profile)
-                        })
-                    }
-            } else {
-                DockCanvas(store: store, profile: profile, selection: $selectedItemIDs, cursor: selectionCursorID,
-                           select: { selectItem($0, commandPressed: $1, shiftPressed: $2) },
-                           move: { ids, before in guard selectedProfileID == profile.id else { return }; updateDraft { $0.items = DockItemOrderingPolicy.moving($0.items, ids: ids, before: before) } },
-                           configure: { configureItem($0) }, remove: { removeItem($0.id, from: profile.id) },
-                           replace: { replaceItem($0) }, duplicate: { duplicateItem($0) },
-                           addURLs: { urls, before in _ = insertDroppedURLs(urls, before: before, into: profile) })
-            }
-            HStack(spacing: 10) {
-                Button { libraryMode = .add } label: { Label("Add Item", systemImage: "plus") }
-                    .buttonStyle(DockButtonStyle(primary: true)).accessibilityIdentifier("manager.add-item")
-                if profile.kind == .custom {
-                    Button { showingDockInspector.toggle(); clearItemSelection() } label: { Image(systemName: "slider.horizontal.3") }
-                        .buttonStyle(DockButtonStyle(icon: true)).help("Edit Dock appearance").accessibilityLabel("Edit Dock appearance")
-                }
-            }
         }
-        .padding(.vertical, 24).frame(maxWidth: .infinity)
-        .padding(.horizontal, 24)
+        .padding(8)
+        .background(DockDesign.card, in: Capsule())
+        .overlay(Capsule().strokeBorder(DockDesign.hairline, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
     }
 
     @ViewBuilder private func workspaceInspector(_ profile: DockProfile) -> some View {
         if let item = profile.items.first(where: { selectedItemIDs.contains($0.id) }) {
-            VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(selectedItemIDs.count > 1 ? "\(selectedItemIDs.count) items selected" : item.displayName).font(DockDesign.sectionTitle)
-                        .lineLimit(1).truncationMode(.middle).help(selectedItemIDs.count > 1 ? "" : item.displayName)
-                    Text(AppLauncher.isMissingTarget(item) ? "Saved location missing. Choose Replace to reconnect." : "⌘← / ⌘→ to move · ⌘D to duplicate · Delete to remove")
-                        .font(.system(size: 11)).foregroundStyle(AppLauncher.isMissingTarget(item) ? Color.orange : Color.secondary)
-                }
-                Spacer()
-                if selectedItemIDs.count == 1 { Button("Configure") { configureItem(item) } }
-                if selectedItemIDs.count == 1, AppLauncher.isMissingTarget(item), [.application, .file, .folder].contains(item.type) {
-                    Button("Replace…") { replaceItem(item) }
-                }
-                Button { moveSelection(.left, in: profile) } label: { Image(systemName: "arrow.left") }
-                    .disabled(!canMoveSelection(.left, in: profile)).help("Move earlier (⌘←)").accessibilityLabel("Move earlier")
-                Button { moveSelection(.right, in: profile) } label: { Image(systemName: "arrow.right") }
-                    .disabled(!canMoveSelection(.right, in: profile)).help("Move later (⌘→)").accessibilityLabel("Move later")
-                if selectedItemIDs.count == 1 {
-                    Button { duplicateItem(item) } label: { Image(systemName: "plus.square.on.square") }
-                        .help("Duplicate (⌘D)").accessibilityLabel("Duplicate item")
-                }
-                Button { removeSelectedItems(from: profile) } label: { Image(systemName: "trash") }
-                    .help("Remove from Dock (Delete)").accessibilityLabel(selectedItemIDs.count > 1 ? "Remove selected items" : "Remove item")
-                Button { clearItemSelection() } label: { Image(systemName: "xmark").frame(width: DockDesign.controlHeight, height: DockDesign.controlHeight).contentShape(Rectangle()) }.buttonStyle(.plain).help("Close inspector").accessibilityLabel("Close inspector")
-            }
-            if item.type == .widget && selectedItemIDs.count == 1 {
-                SettingsControlRow(title: "Layout") {
-                    Picker("Layout", selection: Binding(get: { WidgetPresentationCatalog.resolvedLayout(for: item.widgetKind ?? item.title, configuration: item.widgetConfiguration ?? WidgetConfiguration(), compactDefault: store.effectiveSettings(for: profile).customDockWidgetStyle == .compact) }, set: { value in
-                        updateDraft { draft in
-                            if let index = draft.items.firstIndex(where: { $0.id == item.id }) { draft.items[index].widgetConfiguration?.widgetLayout = value }
-                        }
-                    })) {
-                        ForEach(WidgetPresentationCatalog.options(for: item.widgetKind ?? item.title)) { Text($0.title).tag($0.layout) }
-                    }
-                }
-            }
-            }.padding(16).modifier(AppSurface())
+            itemIsland(item, in: profile)
         } else {
             DockAppearanceInspector(store: store, profile: profile, close: { showingDockInspector = false })
+        }
+    }
+
+    private func itemIsland(_ item: DockItem, in profile: DockProfile) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 10) {
+                Text(selectedItemIDs.count > 1 ? "\(selectedItemIDs.count) items selected" : item.displayName).font(.islandTitle)
+                    .lineLimit(2).truncationMode(.middle).help(selectedItemIDs.count > 1 ? "" : item.displayName)
+                Spacer(minLength: 0)
+                Button { clearItemSelection() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(DockButtonStyle(icon: true)).help("Close inspector").accessibilityLabel("Close inspector")
+            }
+            Text(AppLauncher.isMissingTarget(item) ? "Saved location missing. Choose Replace to reconnect." : "⌘← / ⌘→ to move · ⌘D to duplicate · Delete to remove")
+                .font(DockDesign.caption).foregroundStyle(AppLauncher.isMissingTarget(item) ? Color.orange : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if selectedItemIDs.count == 1 {
+                Button { configureItem(item) } label: { Text("Configure").frame(maxWidth: .infinity) }
+                    .buttonStyle(DockButtonStyle(primary: true))
+                if AppLauncher.isMissingTarget(item), [.application, .file, .folder].contains(item.type) {
+                    Button { replaceItem(item) } label: { Text("Replace…").frame(maxWidth: .infinity) }
+                }
+            }
+            itemActions(item, in: profile)
+            if item.type == .widget && selectedItemIDs.count == 1 {
+                layoutPicker(for: item, in: profile)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 18)
+    }
+
+    private func itemActions(_ item: DockItem, in profile: DockProfile) -> some View {
+        HStack(spacing: 8) {
+            Button { moveSelection(.left, in: profile) } label: { Image(systemName: "arrow.left") }
+                .disabled(!canMoveSelection(.left, in: profile)).help("Move earlier (⌘←)").accessibilityLabel("Move earlier")
+            Button { moveSelection(.right, in: profile) } label: { Image(systemName: "arrow.right") }
+                .disabled(!canMoveSelection(.right, in: profile)).help("Move later (⌘→)").accessibilityLabel("Move later")
+            if selectedItemIDs.count == 1 {
+                Button { duplicateItem(item) } label: { Image(systemName: "plus.square.on.square") }
+                    .help("Duplicate (⌘D)").accessibilityLabel("Duplicate item")
+            }
+            Spacer(minLength: 0)
+            Button(role: .destructive) { removeSelectedItems(from: profile) } label: { Image(systemName: "trash") }
+                .help("Remove from Dock (Delete)").accessibilityLabel(selectedItemIDs.count > 1 ? "Remove selected items" : "Remove item")
+        }.buttonStyle(DockButtonStyle(icon: true))
+    }
+
+    private func layoutPicker(for item: DockItem, in profile: DockProfile) -> some View {
+        let compact = store.effectiveSettings(for: profile).customDockWidgetStyle == .compact
+        let selection = Binding<WidgetLayout>(get: {
+            WidgetPresentationCatalog.resolvedLayout(for: item.widgetKind ?? item.title, configuration: item.widgetConfiguration ?? WidgetConfiguration(), compactDefault: compact)
+        }, set: { value in
+            updateDraft { draft in
+                if let index = draft.items.firstIndex(where: { $0.id == item.id }) { draft.items[index].widgetConfiguration?.widgetLayout = value }
+            }
+        })
+        return SettingsControlRow(title: "Layout") {
+            Picker("Layout", selection: selection) {
+                ForEach(WidgetPresentationCatalog.options(for: item.widgetKind ?? item.title)) { Text($0.title).tag($0.layout) }
+            }
         }
     }
 
@@ -529,42 +649,67 @@ struct DockManagerView: View {
     }
 
     private var creationSheet: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text("Create Dock").font(.system(size: 22, weight: .semibold))
+        VStack(alignment: .leading, spacing: 18) {
+            IslandSheetHeader(title: "Create Dock", subtitle: "Name it, pick a type and choose what it starts with.")
             TextField("Name", text: $creationName)
-            Picker("Type", selection: $creationKind) {
-                Text("Custom Dock").tag(DockProfileKind.custom)
-                Text("macOS Dock layout").tag(DockProfileKind.native)
-            }.onChange(of: creationKind) { kind in
-                if creationSource == "Preset" && kind == .native || creationSource == "This Dock" && selectedProfile?.kind != kind { creationSource = "Empty" }
+            HStack(spacing: 10) {
+                IslandChoiceCard(title: "Custom Dock", detail: "Apps and widgets", symbol: "dock.rectangle",
+                                 selected: creationKind == .custom, vertical: true) { creationKind = .custom }
+                IslandChoiceCard(title: "macOS Dock layout", detail: "Saved for Apple’s Dock", symbol: "macwindow",
+                                 selected: creationKind == .native, vertical: true) { creationKind = .native }
             }
-            Picker("Start with", selection: $creationSource) {
-                Text("Empty").tag("Empty")
-                if selectedProfile?.kind == creationKind { Text("This Dock").tag("This Dock") }
-                Text("Current macOS Dock").tag("Current macOS Dock")
-                if creationKind == .custom { Text("Preset").tag("Preset") }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Type")
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Start with").font(DockDesign.sectionTitle)
+                creationSourceChips
             }
             HStack {
                 Button("Cancel") { showingCreation = false }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Create") {
-                    guard saveDraft() else { return }
-                    if creationSource == "Preset" { showingCreation = false; showingPresets = true; return }
-                    do {
-                        let items = creationSource == "This Dock" ? (selectedProfile?.items ?? []) : creationSource == "Current macOS Dock" ? try NativeDockController.shared.readCurrentItems() : []
-                        var profile = DockProfile(name: creationName.trimmingCharacters(in: .whitespacesAndNewlines), kind: creationKind, items: items)
-                        if creationSource == "This Dock", let source = selectedProfile {
-                            profile.color = source.color
-                            profile.appearance = source.appearance
-                            profile.items = source.items.map { store.copyItemForDuplication($0) }
-                        }
-                        let id = try store.createProfile(profile)
-                        requestProfileSelection(id); openDocks(); showingCreation = false
-                    } catch { dockOperationMessage = error.localizedDescription }
-                }.buttonStyle(DockButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
+                Button("Create") { createDock() }
+                    .buttonStyle(DockButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
                     .disabled(creationName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-        }.padding(24).frame(width: 400).background(DockDesign.page)
+        }
+        .padding(24).frame(width: 460).background(DockDesign.page)
+        .onChange(of: creationKind) { kind in
+            if creationSource == "Preset" && kind == .native || creationSource == "This Dock" && selectedProfile?.kind != kind { creationSource = "Empty" }
+        }
+    }
+
+    private var creationSources: [String] {
+        var sources = ["Empty"]
+        if selectedProfile?.kind == creationKind { sources.append("This Dock") }
+        sources.append("Current macOS Dock")
+        if creationKind == .custom { sources.append("Preset") }
+        return sources
+    }
+
+    private var creationSourceChips: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+            ForEach(creationSources, id: \.self) { source in
+                IslandChip(title: source, selected: creationSource == source) { creationSource = source }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Start with")
+    }
+
+    private func createDock() {
+        guard saveDraft() else { return }
+        if creationSource == "Preset" { showingCreation = false; showingPresets = true; return }
+        do {
+            let items = creationSource == "This Dock" ? (selectedProfile?.items ?? []) : creationSource == "Current macOS Dock" ? try NativeDockController.shared.readCurrentItems() : []
+            var profile = DockProfile(name: creationName.trimmingCharacters(in: .whitespacesAndNewlines), kind: creationKind, items: items)
+            if creationSource == "This Dock", let source = selectedProfile {
+                profile.color = source.color
+                profile.appearance = source.appearance
+                profile.items = source.items.map { store.copyItemForDuplication($0) }
+            }
+            let id = try store.createProfile(profile)
+            requestProfileSelection(id); openDocks(); showingCreation = false
+        } catch { dockOperationMessage = error.localizedDescription }
     }
 
     private func exportProfile(_ profile: DockProfile) {
@@ -752,7 +897,24 @@ struct DockManagerView: View {
 
     private var linkEditor: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(editingLinkItemID == nil ? "Add Link" : "Edit Link").font(.title2.bold())
+            IslandSheetHeader(title: editingLinkItemID == nil ? "Add Link" : "Edit Link",
+                              subtitle: "A website or URL, one click away in your Dock.")
+            linkAddressCard
+            linkIconCard
+            HStack {
+                Spacer()
+                Button("Cancel") { showingLinkEditor = false }.keyboardShortcut(.cancelAction)
+                Button(editingLinkItemID == nil ? "Add" : "Save") { saveLink() }
+                    .buttonStyle(DockButtonStyle(primary: true))
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(DockLinkPolicy.validatedURL(linkAddress) == nil)
+            }
+        }
+        .textFieldStyle(DockTextFieldStyle()).padding(24).frame(width: 460).background(DockDesign.page)
+    }
+
+    private var linkAddressCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
             TextField("Name", text: $linkTitle)
             TextField("https://example.com", text: $linkAddress)
                 .onChange(of: linkAddress) { _ in
@@ -766,125 +928,149 @@ struct DockManagerView: View {
                 Text("Enter a valid HTTP or HTTPS address.")
                     .font(.caption).foregroundStyle(.red)
             }
-            Picker("Icon", selection: $linkIconSelection) {
-                Text("Default").tag("")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .islandCard()
+    }
+
+    private var linkIconCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Icon").font(DockDesign.sectionTitle)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+                IslandChip(title: "Default", selected: linkIconSelection == "") { linkIconSelection = "" }
                 ForEach(DockLinkIcon.allCases) { icon in
-                    Label(icon.title, systemImage: icon.rawValue).tag(icon.rawValue)
-                }
-            }
-            HStack(spacing: 10) {
-                Button {
-                    fetchSiteIcon()
-                } label: {
-                    if isFetchingFavicon {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Label(linkFaviconData == nil ? "Fetch Site Icon" : "Refresh Site Icon", systemImage: "globe")
+                    IslandChip(title: icon.title, symbol: icon.rawValue, selected: linkIconSelection == icon.rawValue) {
+                        linkIconSelection = icon.rawValue
                     }
                 }
-                .disabled(isFetchingFavicon || DockLinkPolicy.validatedURL(linkAddress) == nil)
-                if let linkFaviconData, let image = NSImage(data: linkFaviconData) {
-                    Image(nsImage: image).resizable().scaledToFit().frame(width: 24, height: 24)
-                        .accessibilityLabel("Saved site icon preview")
+            }
+            siteIconControls
+            Text("Fetching contacts the site's HTTPS favicon endpoint. The optimized icon is stored locally.")
+                .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let faviconMessage {
+                Text(faviconMessage).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .islandCard()
+    }
+
+    private var siteIconControls: some View {
+        HStack(spacing: 10) {
+            Button {
+                fetchSiteIcon()
+            } label: {
+                if isFetchingFavicon {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Label(linkFaviconData == nil ? "Fetch Site Icon" : "Refresh Site Icon", systemImage: "globe")
                 }
+            }
+            .disabled(isFetchingFavicon || DockLinkPolicy.validatedURL(linkAddress) == nil)
+            if let linkFaviconData, let image = NSImage(data: linkFaviconData) {
+                Image(nsImage: image).resizable().scaledToFit().frame(width: 24, height: 24)
+                    .accessibilityLabel("Saved site icon preview")
             }
             if linkFaviconData != nil {
                 Button("Remove Site Icon", role: .destructive) {
                     linkFaviconData = nil
                     faviconMessage = nil
                 }
-                .font(.caption)
-            }
-            Text("Fetching contacts the site's HTTPS favicon endpoint. The optimized icon is stored locally.")
-                .font(.caption2).foregroundStyle(.secondary)
-            if let faviconMessage {
-                Text(faviconMessage).font(.caption).foregroundStyle(.secondary)
-            }
-            HStack {
-                Spacer()
-                Button("Cancel") { showingLinkEditor = false }.keyboardShortcut(.cancelAction)
-                Button(editingLinkItemID == nil ? "Add" : "Save") { saveLink() }
-                    .buttonStyle(DockButtonStyle(primary: true))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(DockLinkPolicy.validatedURL(linkAddress) == nil)
             }
         }
-        .textFieldStyle(DockTextFieldStyle()).padding(24).frame(width: 420).background(DockDesign.page)
     }
 
     private var presetPicker: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text(resolvedPreset == nil ? "Dock Presets" : "Preview your new Dock").font(.system(size: 20, weight: .semibold))
-                Spacer()
-                Button("Cancel") { resolvedPreset = nil; showingPresets = false }
-            }
+            IslandSheetHeader(title: resolvedPreset == nil ? "Dock Presets" : "Preview your new Dock",
+                              subtitle: resolvedPreset == nil ? "Preview a complete profile before adding it. Every item and appearance stays editable." : nil,
+                              closeLabel: "Cancel",
+                              close: { resolvedPreset = nil; showingPresets = false })
             if let profile = resolvedPreset {
-                DockScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        TextField("Name", text: Binding(get: { resolvedPreset?.name ?? "" }, set: { resolvedPreset?.name = $0 }))
-                            .textFieldStyle(DockTextFieldStyle())
-                        DockLayoutPreview(store: store, profile: profile)
-                        Text("Start with these installed apps. Replace or remove any item before creating your Dock.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if !presetResolutionNotes.isEmpty {
-                            Text(presetResolutionNotes.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary)
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(profile.items) { item in
-                                HStack {
-                                    Text(item.displayName)
-                                    Spacer()
-                                    if item.type == .application {
-                                        Button("Choose App…") { substitutePresetApp(item.id) }
-                                    }
-                                    Button("Remove") { resolvedPreset?.items.removeAll { $0.id == item.id } }
-                                }
-                            }
-                        }
-                    }
-                }
-                HStack {
-                    Button("Back") { resolvedPreset = nil }
-                    Button("Add Application…") { addPresetApp() }
-                    Spacer()
-                    Button("Create Dock") {
-                        guard saveDraft() else { return }
-                        do {
-                            let id = try store.createProfile(profile)
-                            requestProfileSelection(id)
-                            resolvedPreset = nil
-                            showingPresets = false
-                        } catch { dockOperationMessage = error.localizedDescription }
-                    }.buttonStyle(DockButtonStyle(primary: true)).disabled(profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
+                presetPreview(profile)
             } else {
-                Text("Preview a complete profile before adding it. Every item and appearance stays editable.")
-                    .foregroundStyle(.secondary)
-                DockScrollView {
+                presetGallery
+            }
+        }.padding(24).frame(width: 700, height: min(660, max(480, workspaceSize.height - 48)))
+            .background(DockDesign.page).font(.system(size: 13))
+    }
+
+    private var presetGallery: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            DockScrollView {
+                VStack(alignment: .leading, spacing: 14) {
                     PersonalPresetPicker(store: store, library: store.personalPresets) { resolvedPreset = $0; presetResolutionNotes = [] }
-                        .padding(.bottom, 16)
-                    VStack(spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                         ForEach(DockStarterPreset.allCases) { preset in
-                            Button {
-                                let resolution = preset.resolve()
-                                presetResolutionNotes = resolution.notes
-                                var profile = DockProfile(name: preset.title, kind: .custom, color: preset.color.rawValue, items: resolution.items)
-                                var settings = store.state.settings
-                                settings.customDockMaterial = preset == .focus ? .solid : .frosted
-                                settings.customDockTintStrength = preset == .focus ? 0.03 : 0.08
-                                profile.appearance = ProfileAppearance(settings: settings)
-                                resolvedPreset = profile
-                            } label: {
+                            Button { resolvePreset(preset) } label: {
                                 PresetLibraryTile(preset: preset)
                             }.buttonStyle(.plain)
                         }
                     }
-                }.frame(maxHeight: 480)
-                Text("Widget previews use sample data.").font(.caption).foregroundStyle(.secondary)
+                }.padding(1)
+            }.frame(maxHeight: .infinity)
+            Text("Widget previews use sample data.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func resolvePreset(_ preset: DockStarterPreset) {
+        let resolution = preset.resolve()
+        presetResolutionNotes = resolution.notes
+        var profile = DockProfile(name: preset.title, kind: .custom, color: preset.color.rawValue, items: resolution.items)
+        var settings = store.state.settings
+        settings.customDockMaterial = preset == .focus ? .solid : .frosted
+        settings.customDockTintStrength = preset == .focus ? 0.03 : 0.08
+        profile.appearance = ProfileAppearance(settings: settings)
+        resolvedPreset = profile
+    }
+
+    private func presetPreview(_ profile: DockProfile) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            DockScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    TextField("Name", text: Binding(get: { resolvedPreset?.name ?? "" }, set: { resolvedPreset?.name = $0 }))
+                        .textFieldStyle(DockTextFieldStyle())
+                    DockLayoutPreview(store: store, profile: profile)
+                        .islandCard(radius: DockDesign.Radius.stage, padding: 8)
+                    Text("Start with these installed apps. Replace or remove any item before creating your Dock.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !presetResolutionNotes.isEmpty {
+                        Text(presetResolutionNotes.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    presetItemList(profile)
+                }.padding(1)
             }
-        }.padding(24).frame(width: 660, height: min(650, max(480, workspaceSize.height - 48)))
-            .background(DockDesign.page).font(.system(size: 13))
+            HStack {
+                Button("Back") { resolvedPreset = nil }
+                Button("Add Application…") { addPresetApp() }
+                Spacer()
+                Button("Create Dock") {
+                    guard saveDraft() else { return }
+                    do {
+                        let id = try store.createProfile(profile)
+                        requestProfileSelection(id)
+                        resolvedPreset = nil
+                        showingPresets = false
+                    } catch { dockOperationMessage = error.localizedDescription }
+                }.buttonStyle(DockButtonStyle(primary: true)).disabled(profile.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+    }
+
+    private func presetItemList(_ profile: DockProfile) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(profile.items) { item in
+                HStack {
+                    Text(item.displayName)
+                    Spacer()
+                    if item.type == .application {
+                        Button("Choose App…") { substitutePresetApp(item.id) }
+                    }
+                    Button("Remove") { resolvedPreset?.items.removeAll { $0.id == item.id } }
+                }
+                .islandCard(radius: 16, padding: 8)
+            }
+        }
     }
 
     private func substitutePresetApp(_ itemID: UUID) {
@@ -1096,7 +1282,7 @@ private struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 32, weight: .light)).foregroundStyle(.secondary).accessibilityHidden(true)
-            Text(title).font(.headline)
+            Text(title).font(.islandTitle)
             Text(detail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .padding(24)

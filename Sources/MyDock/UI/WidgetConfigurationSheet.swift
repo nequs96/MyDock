@@ -22,56 +22,72 @@ struct WidgetConfigurationSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DockDesign.Space.large) {
-            HStack {
-                WidgetEmblem(kind: currentItem.widgetKind ?? currentItem.title, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(currentItem.displayName).font(DockDesign.headerTitle).lineLimit(2)
-                    Text((WidgetRegistry.all.first { $0.name == currentItem.widgetKind }?.category.rawValue ?? "Dock") + " widget").font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button { dismiss() } label: { Image(systemName: "xmark") }
-                    .buttonStyle(DockButtonStyle(icon: true))
-                    .help("Close widget settings").accessibilityLabel("Close widget settings")
-            }
-            if let note = WidgetRegistry.definition(named: currentItem.widgetKind ?? currentItem.title)?.capabilities.accessNote {
-                Label(note, systemImage: "hand.raised")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Access: " + note)
-            }
+        VStack(alignment: .leading, spacing: DockDesign.Space.medium) {
+            header
             WidgetAppearanceControls(store: store, item: currentItem, profileID: profileID, part: .preview)
-            DockScrollView {
-                VStack(alignment: .leading, spacing: DockDesign.Space.large) {
-                    // Task and setup content first; appearance is optional and follows it.
-                    WidgetPopout(store: store, item: currentItem, profileID: profileID, showsCustomize: false, showsHeader: false)
-                    Divider()
-                    DisclosureGroup(isExpanded: $showsAppearance) {
-                        WidgetAppearanceControls(store: store, item: currentItem, profileID: profileID, part: .options).padding(.top, 10)
-                    } label: {
-                        Text("Appearance").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                    }.accessibilityLabel("Appearance, layout and icon")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .background(GeometryReader { geometry in
-                    Color.clear.preference(key: WidgetConfigurationHeightKey.self, value: geometry.size.height)
-                })
-            }
-            .frame(height: min(contentHeight, max(200, maximumHeight - 190)))
-            .onPreferenceChange(WidgetConfigurationHeightKey.self) { height in
-                if height > 0 { contentHeight = height }
-            }
+                .frame(maxWidth: .infinity)
+                .islandCard(radius: DockDesign.Radius.stage, padding: 10)
+            settingsIsland
         }
-        .padding(DockDesign.Space.section)
-        .frame(width: 488)
-        .background(WidgetDesign.surface)
+        .padding(DockDesign.Space.large)
+        .frame(width: 512)
+        .background(DockDesign.page)
         .buttonStyle(DockButtonStyle())
         .textFieldStyle(DockTextFieldStyle())
         .onExitCommand { dismiss() }
         // Live previews keep refreshing while the Dock is hidden; the token is released when the editor goes away.
         .onAppear { editorDemand.begin() }
         .onDisappear { editorDemand.end() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            WidgetEmblem(kind: currentItem.widgetKind ?? currentItem.title, size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(currentItem.displayName).font(.islandTitle).lineLimit(2)
+                Text((WidgetRegistry.all.first { $0.name == currentItem.widgetKind }?.category.rawValue ?? "Dock") + " widget").font(.caption).foregroundStyle(.secondary)
+                accessNote
+            }
+            Spacer(minLength: 0)
+            Button { dismiss() } label: { Image(systemName: "xmark") }
+                .buttonStyle(DockButtonStyle(icon: true))
+                .help("Close widget settings").accessibilityLabel("Close widget settings")
+        }.padding(.horizontal, 4)
+    }
+
+    @ViewBuilder private var accessNote: some View {
+        if let note = WidgetRegistry.definition(named: currentItem.widgetKind ?? currentItem.title)?.capabilities.accessNote {
+            Label(note, systemImage: "hand.raised")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Access: " + note)
+        }
+    }
+
+    private var settingsIsland: some View {
+        DockScrollView {
+            VStack(alignment: .leading, spacing: DockDesign.Space.large) {
+                // Task and setup content first; appearance is optional and follows it.
+                WidgetPopout(store: store, item: currentItem, profileID: profileID, showsCustomize: false, showsHeader: false)
+                Divider()
+                DisclosureGroup(isExpanded: $showsAppearance) {
+                    WidgetAppearanceControls(store: store, item: currentItem, profileID: profileID, part: .options).padding(.top, 10)
+                } label: {
+                    Text("Appearance").font(DockDesign.sectionTitle).foregroundStyle(.secondary)
+                }.accessibilityLabel("Appearance, layout and icon")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { geometry in
+                Color.clear.preference(key: WidgetConfigurationHeightKey.self, value: geometry.size.height)
+            })
+        }
+        .frame(height: min(contentHeight, max(200, maximumHeight - 220)))
+        .onPreferenceChange(WidgetConfigurationHeightKey.self) { height in
+            if height > 0 { contentHeight = height }
+        }
+        .background(WidgetDesign.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .islandCard(radius: DockDesign.Radius.stage, padding: 12)
     }
 }
 

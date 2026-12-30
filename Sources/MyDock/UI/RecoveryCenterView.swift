@@ -18,16 +18,7 @@ struct RecoveryCenterView: View {
             if let error = history.errorMessage { Text(error).font(.caption).foregroundStyle(.orange) }
             if history.entries.isEmpty { Text("No previous layouts yet.").foregroundStyle(.secondary) }
             ForEach(history.entries) { entry in
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(entry.profile.name).font(.callout.weight(.semibold))
-                        Text("\(entry.reason) · \(entry.recordedAt.formatted(date: .abbreviated, time: .shortened)) · \(entry.profile.items.count) items")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Inspect") { selected = entry }
-                    Button("Restore as New") { restore(entry) }
-                }
+                entryRow(entry)
             }
             Button("Clear History…", role: .destructive) { confirmingClear = true }.disabled(history.entries.isEmpty)
             if let message { Text(message).font(.caption).textSelection(.enabled) }
@@ -36,13 +27,44 @@ struct RecoveryCenterView: View {
             Button("Clear History", role: .destructive) { history.clear() }
         }
         .sheet(item: $selected) { entry in
-            VStack(alignment: .leading, spacing: 14) {
-                Text(entry.profile.name).font(.title2)
-                if entry.profile.kind == .custom { DockLayoutPreview(store: store, profile: entry.profile) }
-                DockScrollView { VStack(alignment: .leading) { ForEach(entry.profile.items) { Text($0.displayName) } } }.frame(maxHeight: 250)
-                HStack { Button("Close") { selected = nil }; Spacer(); Button("Restore as New") { restore(entry); selected = nil } }
-            }.padding(24).frame(width: 600).background(DockDesign.page).buttonStyle(DockButtonStyle())
+            inspection(entry)
         }
+    }
+    private func entryRow(_ entry: ProfileLibraryEntry) -> some View {
+        HStack(spacing: 12) {
+            DockSymbolTile(symbol: "clock.arrow.circlepath", color: (DockProfileColor(rawValue: entry.profile.color) ?? .blue).displayColor, size: 34)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.profile.name).font(.islandCardTitle)
+                Text("\(entry.reason) · \(entry.recordedAt.formatted(date: .abbreviated, time: .shortened)) · \(entry.profile.items.count) items")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Inspect") { selected = entry }
+            Button("Restore as New") { restore(entry) }
+        }
+        .padding(10)
+        .background(DockDesign.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    private func inspection(_ entry: ProfileLibraryEntry) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            IslandSheetHeader(title: entry.profile.name,
+                              subtitle: "\(entry.reason) · \(entry.recordedAt.formatted(date: .abbreviated, time: .shortened))")
+            if entry.profile.kind == .custom {
+                DockLayoutPreview(store: store, profile: entry.profile)
+                    .islandCard(radius: DockDesign.Radius.stage, padding: 8)
+            }
+            DockScrollView {
+                VStack(alignment: .leading, spacing: 6) { ForEach(entry.profile.items) { Text($0.displayName) } }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 250)
+            .islandCard()
+            HStack {
+                Button("Close") { selected = nil }
+                Spacer()
+                Button("Restore as New") { restore(entry); selected = nil }.buttonStyle(DockButtonStyle(primary: true))
+            }
+        }.padding(24).frame(width: 600).background(DockDesign.page).buttonStyle(DockButtonStyle())
     }
     private func restore(_ entry: ProfileLibraryEntry) {
         do {

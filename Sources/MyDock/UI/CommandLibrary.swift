@@ -41,7 +41,7 @@ struct CommandLibrary: View {
     }
     private var entries: [Entry] {
         var result: [Entry] = []
-        if commandMode {
+        if commandMode && (category == "All" || category == "Docks") {
             result += store.state.profiles.map { p in
                 Entry(id: p.id.uuidString, title: "Switch to " + p.name, detail: "Dock", symbol: "dock.rectangle", action: { switchProfile(p.id); close() })
             }
@@ -79,87 +79,137 @@ struct CommandLibrary: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                LibrarySearchField(placeholder: commandMode ? "Search MyDock…" : (profile.kind == .custom ? "Search apps, widgets, and actions…" : "Search apps and spacers…"),
-                                   text: $query, move: { offset in selected = min(max(0, entries.count - 1), max(0, selected + offset)) },
-                                   choose: performSelected, cancel: close).frame(height: 24)
-                Button(action: close) { Image(systemName: "xmark").frame(width: DockDesign.controlHeight, height: DockDesign.controlHeight).contentShape(Rectangle()) }.buttonStyle(.plain).help("Close").accessibilityLabel("Close library")
-            }.padding(24)
-            if !commandMode {
-                HStack(spacing: 16) {
-                    Text("Add to Dock").font(DockDesign.sectionTitle)
-                    Spacer()
-                    Picker("Category", selection: $category) {
-                        ForEach(profile.kind == .custom ? ["All", "Apps", "Widgets", "System"] : ["All", "Apps", "System"], id: \.self) { Text($0).tag($0) }
-                    }.pickerStyle(.segmented).labelsHidden().frame(width: 280)
-                }.padding(.horizontal, 24).padding(.bottom, 16)
-            }
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        if entries.isEmpty {
-                            Text(profile.kind == .custom ? "No matches. Try an app or widget name." : "No matches. Try an app name or spacer.").foregroundStyle(.secondary).padding(32)
-                        }
-                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                            Button(action: entry.action) {
-                                HStack(spacing: 12) {
-                                    if let item = entry.item, item.type == .application {
-                                        Image(nsImage: AppLauncher.icon(for: item, size: 32)).resizable().scaledToFit().frame(width: 32, height: 32)
-                                    } else { DockSymbolTile(symbol: entry.symbol, color: entry.item?.type == .widget ? WidgetPalette.accent(entry.item?.widgetKind ?? "") : .secondary, size: 30).frame(width: 32) }
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(entry.title).font(.system(size: 13, weight: .medium))
-                                        Text(entry.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                    Spacer()
-                                    if let item = entry.item, item.type == .widget {
-                                        VStack(alignment: .trailing, spacing: 2) {
-                                            WidgetCardPreview(kind: item.widgetKind ?? "", width: 144, displayScale: 0.7)
-                                                .frame(width: 108, height: 40).allowsHitTesting(false).accessibilityHidden(true)
-                                            Text("Example").font(.caption2).foregroundStyle(.tertiary)
-                                                .accessibilityLabel("Example preview for \(entry.title)")
-                                        }
-                                    }
-                                    if index == selected { Image(systemName: "return").font(.system(size: 11)).foregroundStyle(.tertiary) }
-                                }.padding(.horizontal, 12).padding(.vertical, 8)
-                                    .background(index == selected ? DockDesign.selection : .clear, in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
-                                    .contentShape(Rectangle())
-                            }.buttonStyle(.plain).disabled(!entry.enabled).id(entry.id)
-                                .contextMenu {
-                                    if let item = entry.item, item.type == .widget {
-                                        ForEach(WidgetPresentationCatalog.options(for: item.widgetKind ?? item.title)) { option in
-                                            Button((profile.items.contains { $0.widgetKind == item.widgetKind } ? "Add another · " : "Add · ") + option.title) {
-                                                var configured = item
-                                                configured.widgetConfiguration?.widgetLayout = option.layout
-                                                add(configured); close()
-                                            }
-                                        }
-                                    }
-                                }
-                        }
-                    }.padding(12)
-                }.onChange(of: selected) { value in
-                    if entries.indices.contains(value) { proxy.scrollTo(entries[value].id) }
-                }
-            }
-            Divider()
+        VStack(spacing: 12) {
+            searchIsland
+            results
             HStack {
                 Text("↑ ↓ to navigate").font(DockDesign.caption)
                 Spacer()
                 Text("Return to choose · Esc to close").font(DockDesign.caption)
-            }.foregroundStyle(.tertiary).padding(.horizontal, 24).padding(.vertical, 12)
-        }.frame(width: 580, height: 540).background(DockDesign.page)
-            .task { apps = await InstalledAppCatalog.load() }
-            .onChange(of: query) { _ in selected = 0 }
-            .onChange(of: category) { _ in selected = 0 }
-            .onChange(of: entries.count) { count in selected = min(selected, max(0, count - 1)) }
-            .onMoveCommand { direction in
-                if direction == .down { selected = min(max(0, entries.count - 1), selected + 1) }
-                if direction == .up { selected = max(0, selected - 1) }
+            }.foregroundStyle(.secondary).padding(.horizontal, 8)
+        }
+        .padding(16)
+        .frame(width: 660, height: 580).background(DockDesign.page)
+        .task { apps = await InstalledAppCatalog.load() }
+        .onChange(of: query) { _ in selected = 0 }
+        .onChange(of: category) { _ in selected = 0 }
+        .onChange(of: entries.count) { count in selected = min(selected, max(0, count - 1)) }
+        .onMoveCommand { direction in
+            if direction == .down { selected = min(max(0, entries.count - 1), selected + 1) }
+            if direction == .up { selected = max(0, selected - 1) }
+        }
+        .onExitCommand(perform: close)
+    }
+
+    private var categories: [String] {
+        var result = ["All"]
+        if commandMode { result.append("Docks") }
+        if allowsAdding {
+            result.append("Apps")
+            if profile.kind == .custom { result.append("Widgets") }
+            result.append("System")
+        }
+        return result
+    }
+    private var placeholder: String {
+        if commandMode { return "Search MyDock…" }
+        return profile.kind == .custom ? "Search apps, widgets, and actions…" : "Search apps and spacers…"
+    }
+    private var searchIsland: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Text(commandMode ? "Command Library" : "Add to Dock").font(.islandTitle)
+                Spacer()
+                Button(action: close) { Image(systemName: "xmark") }
+                    .buttonStyle(DockButtonStyle(icon: true)).help("Close").accessibilityLabel("Close library")
             }
-            .onExitCommand(perform: close)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                LibrarySearchField(placeholder: placeholder,
+                                   text: $query, move: { offset in selected = min(max(0, entries.count - 1), max(0, selected + offset)) },
+                                   choose: performSelected, cancel: close).frame(height: 24)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(DockDesign.fill, in: Capsule())
+            HStack(spacing: 8) {
+                ForEach(categories, id: \.self) { name in
+                    IslandChip(title: name, selected: category == name) { category = name }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 16)
+    }
+
+    private var results: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                if entries.isEmpty {
+                    Text(profile.kind == .custom ? "No matches. Try an app or widget name." : "No matches. Try an app name or spacer.").foregroundStyle(.secondary).padding(32)
+                }
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        entryButton(entry, highlighted: index == selected)
+                    }
+                }.padding(2)
+            }.onChange(of: selected) { value in
+                if entries.indices.contains(value) { proxy.scrollTo(entries[value].id) }
+            }
+        }.frame(maxHeight: .infinity)
+    }
+
+    private func entryButton(_ entry: Entry, highlighted: Bool) -> some View {
+        Button(action: entry.action) {
+            entryCard(entry, highlighted: highlighted)
+        }.buttonStyle(.plain).disabled(!entry.enabled).id(entry.id)
+            .contextMenu { layoutMenu(for: entry) }
+    }
+
+    private func entryCard(_ entry: Entry, highlighted: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                entryIcon(entry)
+                Spacer(minLength: 0)
+                entryPreview(entry)
+                if highlighted { Image(systemName: "return").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary) }
+            }.frame(height: 40)
+            Text(entry.title).font(.islandCardTitle).lineLimit(1)
+            Text(entry.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .topLeading)
+        }
+        .opacity(entry.enabled ? 1 : 0.5)
+        .islandCard(padding: 12, selected: highlighted, hoverable: true)
+    }
+
+    @ViewBuilder private func entryIcon(_ entry: Entry) -> some View {
+        if let item = entry.item, item.type == .application {
+            Image(nsImage: AppLauncher.icon(for: item, size: 32)).resizable().scaledToFit().frame(width: 32, height: 32)
+        } else {
+            DockSymbolTile(symbol: entry.symbol, color: entry.item?.type == .widget ? WidgetPalette.accent(entry.item?.widgetKind ?? "") : .secondary, size: 32)
+        }
+    }
+
+    @ViewBuilder private func entryPreview(_ entry: Entry) -> some View {
+        if let item = entry.item, item.type == .widget {
+            HStack(spacing: 6) {
+                Text("Example").font(.caption2).foregroundStyle(.tertiary)
+                    .accessibilityLabel("Example preview for \(entry.title)")
+                WidgetCardPreview(kind: item.widgetKind ?? "", width: 144, displayScale: 0.7)
+                    .frame(width: 108, height: 40).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+
+    @ViewBuilder private func layoutMenu(for entry: Entry) -> some View {
+        if let item = entry.item, item.type == .widget {
+            ForEach(WidgetPresentationCatalog.options(for: item.widgetKind ?? item.title)) { option in
+                Button((profile.items.contains { $0.widgetKind == item.widgetKind } ? "Add another · " : "Add · ") + option.title) {
+                    var configured = item
+                    configured.widgetConfiguration?.widgetLayout = option.layout
+                    add(configured); close()
+                }
+            }
+        }
     }
     private func applicationAlreadyAdded(_ item: DockItem) -> Bool {
         WidgetDiscovery.containsApplication(item, in: profile.items)

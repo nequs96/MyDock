@@ -11,52 +11,78 @@ struct DockAppearanceInspector: View {
         store.setAppearance(appearance, for: profile.id, immediately: false, recordHistory: false)
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Dock appearance").font(DockDesign.sectionTitle)
-                Spacer()
-                Button(action: close) { Image(systemName: "xmark").frame(width: DockDesign.controlHeight, height: DockDesign.controlHeight).contentShape(Rectangle()) }.buttonStyle(.plain).help("Close inspector").accessibilityLabel("Close inspector")
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                Text("Dock appearance").font(.islandTitle).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(action: close) { Image(systemName: "xmark") }
+                    .buttonStyle(DockButtonStyle(icon: true)).help("Close inspector").accessibilityLabel("Close inspector")
             }
             if profile.kind == .custom {
-                HStack {
-                    Text("Size").foregroundStyle(.secondary)
-                    Slider(value: Binding(get: { settings.customDockSize }, set: { value in edit { $0.size = value } }), in: 0.65...1.5, onEditingChanged: { if !$0 { store.flush() } })
-                        .accessibilityLabel("Dock size")
-                        .accessibilityValue("\(Int((settings.customDockSize * 100).rounded())) percent")
-                    Text("\(Int((settings.customDockSize * 100).rounded()))%")
-                        .monospacedDigit().frame(width: 40, alignment: .trailing)
-                }
-                HStack(spacing: 16) {
-                    Picker("Position on this Mac", selection: Binding(get: { settings.customDockPosition }, set: { value in store.updateSettings { $0.customDockPosition = value } })) {
-                        ForEach(DockPosition.allCases) { Text($0.title).tag($0) }
-                    }
-                    Picker("Material", selection: Binding(get: { settings.customDockMaterial }, set: { value in edit { $0.material = value }; store.flush() })) {
-                        ForEach(CustomDockMaterial.allCases) { Text($0.title).tag($0) }
-                    }
-                }
-                HStack {
-                    Text("Spacing").foregroundStyle(.secondary)
-                    Slider(value: Binding(get: { settings.customDockItemSpacing }, set: { value in edit { $0.spacing = value } }), in: DockAppearanceBounds.itemSpacing, onEditingChanged: { if !$0 { store.flush() } })
-                        .accessibilityLabel("Item spacing")
-                        .accessibilityValue("\(Int(settings.customDockItemSpacing.rounded())) points")
-                    Text("\(Int(settings.customDockItemSpacing.rounded())) pt")
-                        .monospacedDigit().frame(width: 40, alignment: .trailing).accessibilityHidden(true)
-                    Picker("Theme", selection: Binding(get: { settings.customDockTheme }, set: { value in edit { $0.theme = value }; store.flush() })) {
-                        ForEach(CustomDockTheme.allCases) { Text($0.title).tag($0) }
-                    }.labelsHidden().frame(width: 100)
-                }
-                HStack {
-                    Text(profile.appearance == nil ? "Follows the global appearance in Settings" : "This Dock has its own appearance; global changes won't affect it").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
-                    Spacer()
-                    if profile.appearance != nil { Button("Reset to Global") { store.setAppearance(nil, for: profile.id) }.font(.system(size: 11))
-                        .help("Remove this Dock's own appearance and follow the global appearance in Settings again") }
-                }
+                sizeControl
+                spacingControl
+                pickers
+                scopeNote
             } else {
                 Text("This layout is applied to Apple’s Dock. Widgets and appearance belong to custom Docks.")
                     .font(DockDesign.caption).foregroundStyle(.secondary)
             }
-        }.font(DockDesign.body).padding(16)
-            .modifier(AppSurface())
+        }
+        .font(DockDesign.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 18)
+    }
+
+    private var sizeControl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Size").font(DockDesign.sectionTitle)
+                Spacer()
+                Text("\(Int((settings.customDockSize * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary)
+            }
+            Slider(value: Binding(get: { settings.customDockSize }, set: { value in edit { $0.size = value } }), in: 0.65...1.5, onEditingChanged: { if !$0 { store.flush() } })
+                .accessibilityLabel("Dock size")
+                .accessibilityValue("\(Int((settings.customDockSize * 100).rounded())) percent")
+        }
+    }
+
+    private var spacingControl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Spacing").font(DockDesign.sectionTitle)
+                Spacer()
+                Text("\(Int(settings.customDockItemSpacing.rounded())) pt")
+                    .monospacedDigit().foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            Slider(value: Binding(get: { settings.customDockItemSpacing }, set: { value in edit { $0.spacing = value } }), in: DockAppearanceBounds.itemSpacing, onEditingChanged: { if !$0 { store.flush() } })
+                .accessibilityLabel("Item spacing")
+                .accessibilityValue("\(Int(settings.customDockItemSpacing.rounded())) points")
+        }
+    }
+
+    private var pickers: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Position on this Mac", selection: Binding(get: { settings.customDockPosition }, set: { value in store.updateSettings { $0.customDockPosition = value } })) {
+                ForEach(DockPosition.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Material", selection: Binding(get: { settings.customDockMaterial }, set: { value in edit { $0.material = value }; store.flush() })) {
+                ForEach(CustomDockMaterial.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("Theme", selection: Binding(get: { settings.customDockTheme }, set: { value in edit { $0.theme = value }; store.flush() })) {
+                ForEach(CustomDockTheme.allCases) { Text($0.title).tag($0) }
+            }
+        }
+    }
+
+    private var scopeNote: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(profile.appearance == nil ? "Follows the global appearance in Settings" : "This Dock has its own appearance; global changes won't affect it")
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if profile.appearance != nil {
+                Button("Reset to Global") { store.setAppearance(nil, for: profile.id) }
+                    .help("Remove this Dock's own appearance and follow the global appearance in Settings again")
+            }
+        }
     }
 }
 
@@ -71,34 +97,45 @@ struct DockItemInspector: View {
         _draft = State(initialValue: item)
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 16) {
+            IslandSheetHeader(title: item.displayName, subtitle: DockItemAccessibility.kindName(item.type))
+            VStack(alignment: .leading, spacing: 14) { fields }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .islandCard(padding: 18)
             HStack {
-                Text(item.displayName).font(.system(size: 22, weight: .semibold))
+                if [.application, .file, .folder].contains(item.type) {
+                    Button(AppLauncher.isMissingTarget(item) ? "Locate Missing Item…" : "Replace…", action: replace)
+                }
                 Spacer()
                 Button("Done", action: close).keyboardShortcut(.defaultAction)
+                    .buttonStyle(DockButtonStyle(primary: true))
             }
-            if item.type == .folder {
-                TextField("Folder name", text: Binding(get: { draft.folderCustomName ?? "" }, set: { draft.folderCustomName = $0 }))
-                Toggle("Show name in Dock", isOn: Binding(get: { draft.showFolderLabel ?? false }, set: { draft.showFolderLabel = $0 }))
-                Picker("Icon color", selection: Binding(get: { draft.folderIconColor?.rawValue ?? "" }, set: { draft.folderIconColor = DockProfileColor(rawValue: $0) })) {
-                    Text("Original icon").tag("")
-                    ForEach(DockProfileColor.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                TextField("Icon letter", text: Binding(get: { draft.folderIconLetter ?? "" }, set: { draft.folderIconLetter = String($0.prefix(1)) }))
-                TextField("Icon number", text: Binding(get: { draft.folderIconNumber ?? "" }, set: { draft.folderIconNumber = String($0.prefix(3)) }))
-            } else if item.type == .spacer {
-                Picker("Width", selection: Binding(get: { draft.spacerKind ?? .small }, set: { draft.spacerKind = $0 })) {
-                    ForEach(SpacerKind.allCases) { Text($0.title).tag($0) }
-                }
-            } else {
-                if let path = item.url?.path { Text(path).font(DockDesign.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-                Text("Select this item in the Dock to move it. Activate the Dock to open it.")
-                    .foregroundStyle(.secondary).font(DockDesign.body)
-            }
-            if [.application, .file, .folder].contains(item.type) {
-                Button(AppLauncher.isMissingTarget(item) ? "Locate Missing Item…" : "Replace…", action: replace)
-            }
-        }.padding(24).frame(width: 420).background(DockDesign.page)
+        }.padding(24).frame(width: 440).background(DockDesign.page)
             .onChange(of: draft) { update($0) }
+    }
+
+    @ViewBuilder private var fields: some View {
+        if item.type == .folder {
+            folderFields
+        } else if item.type == .spacer {
+            Picker("Width", selection: Binding(get: { draft.spacerKind ?? .small }, set: { draft.spacerKind = $0 })) {
+                ForEach(SpacerKind.allCases) { Text($0.title).tag($0) }
+            }
+        } else {
+            if let path = item.url?.path { Text(path).font(DockDesign.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            Text("Select this item in the Dock to move it. Activate the Dock to open it.")
+                .foregroundStyle(.secondary).font(DockDesign.body)
+        }
+    }
+
+    @ViewBuilder private var folderFields: some View {
+        TextField("Folder name", text: Binding(get: { draft.folderCustomName ?? "" }, set: { draft.folderCustomName = $0 }))
+        Toggle("Show name in Dock", isOn: Binding(get: { draft.showFolderLabel ?? false }, set: { draft.showFolderLabel = $0 }))
+        Picker("Icon color", selection: Binding(get: { draft.folderIconColor?.rawValue ?? "" }, set: { draft.folderIconColor = DockProfileColor(rawValue: $0) })) {
+            Text("Original icon").tag("")
+            ForEach(DockProfileColor.allCases) { Text($0.title).tag($0.rawValue) }
+        }
+        TextField("Icon letter", text: Binding(get: { draft.folderIconLetter ?? "" }, set: { draft.folderIconLetter = String($0.prefix(1)) }))
+        TextField("Icon number", text: Binding(get: { draft.folderIconNumber ?? "" }, set: { draft.folderIconNumber = String($0.prefix(3)) }))
     }
 }

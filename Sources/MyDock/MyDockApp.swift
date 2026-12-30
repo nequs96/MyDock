@@ -318,53 +318,70 @@ final class MyDockAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate
         statusItem.button?.toolTip = [description, persistenceDescription].compactMap { $0 }.joined(separator: "\n")
         statusItem.button?.setAccessibilityLabel([description, persistenceDescription].compactMap { $0 }.joined(separator: ". "))
         let menu = NSMenu()
-        if store.hasUnpersistedChanges {
-            let item = NSMenuItem(
-                title: store.canRetryPersistence ? "Changes Not Saved — Retry Save" : "Changes Not Saved — Settings…",
-                action: store.canRetryPersistence ? #selector(retryPersistence(_:)) : #selector(openSettings(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            menu.addItem(item)
-            menu.addItem(.separator())
-        }
-        if !store.nativeProfiles.isEmpty {
-            let heading = NSMenuItem(title: "macOS Dock", action: nil, keyEquivalent: "")
-            heading.isEnabled = false
-            menu.addItem(heading)
-            for profile in store.nativeProfiles {
-                let item = NSMenuItem(title: profile.name, action: #selector(selectProfile(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = profile.id.uuidString
-                item.state = DockProfileStatus(profile: profile, settings: store.state.settings).isCurrent ? .on : .off
-                menu.addItem(item)
-            }
-        }
-        if !store.customProfiles.isEmpty {
-            if !menu.items.isEmpty { menu.addItem(.separator()) }
-            let heading = NSMenuItem(title: "Custom Dock", action: nil, keyEquivalent: "")
-            heading.isEnabled = false
-            menu.addItem(heading)
-            for profile in store.customProfiles {
-                let item = NSMenuItem(title: profile.name, action: #selector(selectProfile(_:)), keyEquivalent: "")
-                item.target = self
-                item.representedObject = profile.id.uuidString
-                item.state = DockProfileStatus(profile: profile, settings: store.state.settings).isCurrent ? .on : .off
-                menu.addItem(item)
-            }
-        }
-        if !menu.items.isEmpty { menu.addItem(.separator()) }
-        menu.addItem(NSMenuItem(title: "Manage Docks…", action: #selector(openManager(_:)), keyEquivalent: "d"))
-        menu.items.last?.keyEquivalentModifierMask = [.command, .shift]
-        menu.items.last?.target = self
-        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ","))
-        menu.items.last?.target = self
-        menu.addItem(NSMenuItem(title: "About \(Product.name)", action: #selector(openAbout(_:)), keyEquivalent: ""))
-        menu.items.last?.target = self
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit \(Product.name)", action: #selector(quit(_:)), keyEquivalent: "q"))
-        menu.items.last?.target = self
+        addPersistenceItem(to: menu)
+        addProfileSection("macOS Dock", profiles: store.nativeProfiles, symbol: "macwindow", to: menu)
+        addProfileSection("Custom Dock", profiles: store.customProfiles, symbol: "dock.rectangle", to: menu)
+        addAppSection(to: menu)
         statusItem.menu = menu
+    }
+
+    private func addPersistenceItem(to menu: NSMenu) {
+        guard store.hasUnpersistedChanges else { return }
+        let item = menuItem(
+            store.canRetryPersistence ? "Changes Not Saved — Retry Save" : "Changes Not Saved — Settings…",
+            symbol: "exclamationmark.triangle.fill",
+            action: store.canRetryPersistence ? #selector(retryPersistence(_:)) : #selector(openSettings(_:))
+        )
+        menu.addItem(item)
+        menu.addItem(.separator())
+    }
+
+    private func addProfileSection(_ title: String, profiles: [DockProfile], symbol: String, to menu: NSMenu) {
+        guard !profiles.isEmpty else { return }
+        if !menu.items.isEmpty, menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
+        menu.addItem(sectionHeading(title))
+        for profile in profiles {
+            let color = (DockProfileColor(rawValue: profile.color) ?? .blue).displayColor
+            let item = menuItem(profile.name, symbol: symbol, tint: NSColor(color), action: #selector(selectProfile(_:)))
+            item.representedObject = profile.id.uuidString
+            item.state = DockProfileStatus(profile: profile, settings: store.state.settings).isCurrent ? .on : .off
+            menu.addItem(item)
+        }
+    }
+
+    private func addAppSection(to menu: NSMenu) {
+        if !menu.items.isEmpty, menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
+        menu.addItem(sectionHeading(Product.name))
+        let manage = menuItem("Manage Docks…", symbol: "square.grid.2x2", action: #selector(openManager(_:)), key: "d")
+        manage.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(manage)
+        menu.addItem(menuItem("Settings…", symbol: "gearshape", action: #selector(openSettings(_:)), key: ","))
+        menu.addItem(menuItem("About \(Product.name)", symbol: "info.circle", action: #selector(openAbout(_:))))
+        menu.addItem(.separator())
+        menu.addItem(menuItem("Quit \(Product.name)", symbol: "power", action: #selector(quit(_:)), key: "q"))
+    }
+
+    /// Disabled small-caps style title; `NSMenuItem.sectionHeader` needs macOS 14.
+    private func sectionHeading(_ title: String) -> NSMenuItem {
+        let heading = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        heading.attributedTitle = NSAttributedString(string: title.uppercased(), attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .bold),
+            .foregroundColor: NSColor.secondaryLabelColor
+        ])
+        heading.isEnabled = false
+        return heading
+    }
+
+    private func menuItem(_ title: String, symbol: String, tint: NSColor? = nil, action: Selector, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        var image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        if let tint {
+            image = image?.withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [tint]))
+            image?.isTemplate = false
+        }
+        item.image = image
+        return item
     }
 
     @objc private func selectProfile(_ sender: NSMenuItem) {

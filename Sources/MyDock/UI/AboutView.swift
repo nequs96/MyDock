@@ -15,14 +15,16 @@ struct AboutView: View {
                         .foregroundStyle(DockDesign.accent)
                 }
             }.frame(width: 80, height: 80).accessibilityHidden(true)
-            Text(Product.name).font(.system(size: 26, weight: .semibold))
+            Text(Product.name).font(.islandHero)
             Text("Your Dock, arranged your way.")
                 .font(.subheadline).foregroundStyle(.secondary)
             Text("Version \(Product.marketingVersion) · macOS 13 or later")
                 .font(.caption).foregroundStyle(.tertiary)
             Button("Replay setup…", action: onReplaySetup).buttonStyle(DockButtonStyle()).padding(.top, 4)
         }
-        .padding(36).frame(minWidth: 400, minHeight: 340)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 20)
+        .padding(16).frame(minWidth: 400, minHeight: 340)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DockDesign.page)
         .tint(DockDesign.accent)

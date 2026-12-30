@@ -14,32 +14,9 @@ struct KeyboardShortcutEditor: View {
     private var currentShortcut: DockShortcut? { bindings.shortcut(for: profileID) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Keyboard Shortcut").font(.system(size: 21, weight: .semibold))
-            Text("Switch to \(profileName) from any app.").foregroundStyle(.secondary)
-
-            HStack {
-                Text(currentShortcut?.displayString ?? "No shortcut")
-                    .font(.system(size: 20, weight: .medium).monospaced())
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(DockDesign.input, in: RoundedRectangle(cornerRadius: 10))
-                if currentShortcut != nil {
-                    Button("Clear") {
-                        bindings.remove(for: profileID)
-                        message = nil
-                    }
-                }
-            }
-
-            if isRecording {
-                ShortcutCaptureView { event in capture(event) }
-                    .frame(height: 52)
-                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor.opacity(0.5)))
-                Text("Press a key with at least two modifiers. Escape or Delete clears the shortcut.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-
+        VStack(alignment: .leading, spacing: 14) {
+            IslandSheetHeader(title: "Keyboard Shortcut", subtitle: "Switch to \(profileName) from any app.")
+            shortcutCard
             if let registrationStatus = controller.statusMessages[profileID] {
                 Label(registrationStatus, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange)
@@ -47,8 +24,13 @@ struct KeyboardShortcutEditor: View {
             if let message {
                 Text(message).font(.caption).foregroundStyle(.secondary)
             }
-
             HStack {
+                if currentShortcut != nil {
+                    Button("Clear") {
+                        bindings.remove(for: profileID)
+                        message = nil
+                    }
+                }
                 Spacer()
                 Button(isRecording ? "Cancel" : "Done") {
                     if isRecording { isRecording = false; message = nil } else { onClose() }
@@ -59,6 +41,26 @@ struct KeyboardShortcutEditor: View {
         }
         .padding(24)
         .frame(width: 430).frame(minHeight: 250).background(DockDesign.page).buttonStyle(DockButtonStyle())
+    }
+
+    private var shortcutCard: some View {
+        VStack(spacing: 12) {
+            Text(currentShortcut?.displayString ?? "No shortcut")
+                .font(.system(size: 28, weight: .bold, design: .rounded).monospaced())
+                .padding(.horizontal, 22).frame(minHeight: 56)
+                .background(DockDesign.fill, in: Capsule())
+            if isRecording {
+                ShortcutCaptureView { event in capture(event) }
+                    .frame(height: 52)
+                    .background(Color.accentColor.opacity(0.08), in: Capsule())
+                    .overlay(Capsule().stroke(Color.accentColor.opacity(0.5)))
+                Text("Press a key with at least two modifiers. Escape or Delete clears the shortcut.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 18)
     }
 
     private func capture(_ event: NSEvent) {

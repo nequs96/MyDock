@@ -100,66 +100,14 @@ struct AddLibrary: View {
         }
     }
     private var browser: some View {
-        HStack(spacing: 0) {
-            sidebar.frame(width: 184)
-            Divider()
-            VStack(spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(searchText.isEmpty ? category == "All" ? "Add Item" : category : "Search Results").font(DockDesign.headerTitle)
-                        Text("Add to \(profile.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer()
-                    Button("Done", action: close).controlSize(.small)
-                }.padding(.horizontal, 22).padding(.vertical, 18)
-                if profile.kind == .custom && ["All", "Widgets"].contains(category) {
-                    HStack {
-                        Picker("Widget capabilities", selection: $capabilityFilter) {
-                            ForEach(WidgetDiscoveryFilter.allCases) { Text($0.rawValue).tag($0) }
-                        }.frame(maxWidth: 250)
-                            .help("Permissions may depend on the action or setup you choose.")
-                        Spacer()
-                        Text("Previews show example data.").font(.caption).foregroundStyle(.secondary)
-                    }.padding(.horizontal, 22).padding(.bottom, 12)
-                }
-                Divider()
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            if navigationEntries.isEmpty && (scan?.unreadableLocations ?? 0) == 0 && !(loading && scan == nil && ["All", "Applications"].contains(category)) {
-                                emptyState(title: category == "Applications" && searchText.isEmpty ? "No applications found" : "No items found", detail: category == "Applications" && searchText.isEmpty ? "Choose an application from another location." : "Try another search, category or widget filter.", symbol: "magnifyingglass")
-                            }
-                            if !widgets.isEmpty {
-                                ForEach(WidgetCategory.allCases, id: \.rawValue) { group in
-                                    let members = widgets.filter { $0.category == group }
-                                    if !members.isEmpty {
-                                        VStack(alignment: .leading, spacing: 12) {
-                                            sectionTitle(group.rawValue)
-                                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], alignment: .leading, spacing: 16) {
-                                                ForEach(members) { widget in widgetTile(widget) }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if ["All", "Applications"].contains(category) { appSection }
-                            if !systemEntries.isEmpty {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    if category == "All" { sectionTitle("System") }
-                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 16) {
-                                        ForEach(systemEntries) { systemTile($0) }
-                                    }
-                                }
-                            }
-                        }.padding(22).id("content-top")
-                    }.onChange(of: selected) { value in
-                        if navigationEntries.indices.contains(value) { proxy.scrollTo(navigationEntries[value].id, anchor: .center) }
-                    }.onChange(of: category) { _ in proxy.scrollTo("content-top", anchor: .top) }
-                }
-                if let actionError { Text(actionError).font(.caption).foregroundStyle(.secondary).padding(10) }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(spacing: 12) {
+            libraryHeader
+            libraryResults
+            if let actionError { Text(actionError).font(.caption).foregroundStyle(.secondary) }
+            libraryFooter
         }
-        .frame(minWidth: 740, idealWidth: 820, maxWidth: 1040, minHeight: 500, idealHeight: 560, maxHeight: 760)
+        .padding(16)
+        .frame(minWidth: 740, idealWidth: 820, maxWidth: 1040, minHeight: 500, idealHeight: 600, maxHeight: 760)
         .background(DockDesign.page)
         .task(id: refreshID) {
             // Keep the current list while rescanning so returning to the app does not reset the scroll position.
@@ -176,29 +124,107 @@ struct AddLibrary: View {
         .onChange(of: capabilityFilter) { _ in selected = 0; keyboardNavigation = false }
         .onExitCommand(perform: escape)
     }
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary).accessibilityHidden(true)
-                LibrarySearchField(placeholder: "Search", text: $query, move: moveSelection, choose: performSelected, cancel: escape, compact: true)
-                    .frame(height: 22)
-            }.padding(.horizontal, 9).padding(.vertical, 4)
-                .background(DockDesign.input, in: RoundedRectangle(cornerRadius: DockDesign.Radius.input, style: .continuous))
-            VStack(spacing: 2) {
-                ForEach(categories, id: \.0) { name, symbol in
-                    SidebarRow(selected: category == name) {
-                        Label(name, systemImage: symbol).font(.system(size: 13, weight: category == name ? .semibold : .regular))
-                    } action: { category = name }
-                        .accessibilityValue(category == name ? "Selected" : "")
+    private var libraryTitle: String {
+        searchText.isEmpty ? (category == "All" ? "Add Item" : category) : "Search Results"
+    }
+    private var libraryHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(libraryTitle).font(.islandHero)
+                    Text("Add to \(profile.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                Spacer(minLength: 8)
+                searchCapsule.frame(width: 260)
+                Button("Done", action: close).buttonStyle(DockButtonStyle(primary: true))
             }
+            categoryChips
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .islandCard(radius: DockDesign.Radius.stage, padding: 16)
+    }
+    private var searchCapsule: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(.secondary).accessibilityHidden(true)
+            LibrarySearchField(placeholder: "Search", text: $query, move: moveSelection, choose: performSelected, cancel: escape, compact: true)
+                .frame(height: 22)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(DockDesign.fill, in: Capsule())
+    }
+    private var categoryChips: some View {
+        HStack(spacing: 8) {
+            ForEach(categories, id: \.0) { name, symbol in
+                IslandChip(title: name, symbol: symbol, selected: category == name) { category = name }
+                    .accessibilityValue(category == name ? "Selected" : "")
+            }
+            Spacer(minLength: 8)
+            if profile.kind == .custom && ["All", "Widgets"].contains(category) {
+                Picker("Widget capabilities", selection: $capabilityFilter) {
+                    ForEach(WidgetDiscoveryFilter.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden().frame(width: 190)
+                .help("Permissions may depend on the action or setup you choose.")
+                .accessibilityLabel("Widget capabilities")
+            }
+        }
+    }
+    private var libraryFooter: some View {
+        HStack(spacing: 12) {
+            Text(profile.kind == .custom ? "Add widgets again to create separate instances. Previews show example data." : "Click + to add an item.")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
             Spacer()
-            Text(profile.kind == .custom ? "Add widgets again to create separate instances." : "Click + to add an item.").font(.caption).foregroundStyle(.secondary)
             Button { refreshID = UUID() } label: { Label("Refresh Applications", systemImage: "arrow.clockwise") }
                 .buttonStyle(.borderless).font(.caption).disabled(loading)
-        }.padding(12).background(DockSidebarBackground())
+        }.padding(.horizontal, 8)
     }
-    private func sectionTitle(_ title: String) -> some View { Text(title).font(.system(size: 13, weight: .semibold)) }
+    private var showsEmptyState: Bool {
+        navigationEntries.isEmpty && (scan?.unreadableLocations ?? 0) == 0 && !(loading && scan == nil && ["All", "Applications"].contains(category))
+    }
+    private var libraryResults: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                resultSections.padding(2).id("content-top")
+            }.onChange(of: selected) { value in
+                if navigationEntries.indices.contains(value) { proxy.scrollTo(navigationEntries[value].id, anchor: .center) }
+            }.onChange(of: category) { _ in proxy.scrollTo("content-top", anchor: .top) }
+        }
+    }
+    private var resultSections: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if showsEmptyState {
+                emptyState(title: category == "Applications" && searchText.isEmpty ? "No applications found" : "No items found", detail: category == "Applications" && searchText.isEmpty ? "Choose an application from another location." : "Try another search, category or widget filter.", symbol: "magnifyingglass")
+            }
+            if !widgets.isEmpty { widgetSections }
+            if ["All", "Applications"].contains(category) { appSection }
+            if !systemEntries.isEmpty { systemSection }
+        }
+    }
+    private var widgetSections: some View {
+        ForEach(WidgetCategory.allCases, id: \.rawValue) { group in
+            widgetGroup(group)
+        }
+    }
+    @ViewBuilder private func widgetGroup(_ group: WidgetCategory) -> some View {
+        let members = widgets.filter { $0.category == group }
+        if !members.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionTitle(group.rawValue)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], alignment: .leading, spacing: 12) {
+                    ForEach(members) { widget in widgetTile(widget) }
+                }
+            }
+        }
+    }
+    private var systemSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if category == "All" { sectionTitle("System") }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
+                ForEach(systemEntries) { systemTile($0) }
+            }
+        }
+    }
+    private func sectionTitle(_ title: String) -> some View { Text(title).font(.islandCardTitle).padding(.leading, 4) }
     private func widgetTile(_ widget: WidgetDefinition) -> some View {
         let entry = Entry(id: "widget:" + widget.name, title: widget.name, detail: widget.description, symbol: widget.symbol, item: .widget(widget.name))
         return VStack(alignment: .leading, spacing: 9) {
@@ -212,7 +238,7 @@ struct AddLibrary: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(widget.description).font(.caption).foregroundStyle(.secondary).lineLimit(2).frame(height: 30, alignment: .topLeading)
-        }.modifier(LibraryCardStyle(selected: isSelected(entry.id)))
+        }.islandCard(padding: 12, selected: isSelected(entry.id), hoverable: true)
             .id(entry.id)
             .contextMenu {
                 ForEach(WidgetPresentationCatalog.options(for: widget.name)) { option in
@@ -236,7 +262,7 @@ struct AddLibrary: View {
                 .accessibilityHidden(true)
             itemCaption(entry)
             Text(entry.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).frame(height: 30, alignment: .topLeading)
-        }.modifier(LibraryCardStyle(selected: isSelected(entry.id))).id(entry.id)
+        }.islandCard(padding: 12, selected: isSelected(entry.id), hoverable: true).id(entry.id)
     }
     private func itemCaption(_ entry: Entry) -> some View {
         HStack(spacing: 6) {
@@ -267,27 +293,30 @@ struct AddLibrary: View {
                     Button("Retry") { refreshID = UUID() }.controlSize(.small)
                 }
             }
-            LazyVStack(spacing: 0) {
-                ForEach(applications) { entry in
-                    HStack(spacing: 10) {
-                        if let app = entry.application { InstalledApplicationIcon(application: app).accessibilityHidden(true) }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.title).font(.system(size: 13)).lineLimit(2)
-                            if !entry.detail.isEmpty { Text(entry.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
-                        }
-                        Spacer()
-                        if added(entry) { Text("Added").font(.caption).foregroundStyle(.secondary) }
-                        addButton(entry)
-                    }.padding(.horizontal, 8).padding(.vertical, 6)
-                        .background(isSelected(entry.id) ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6)).id(entry.id)
-                        .help(entry.application?.url.path ?? entry.title)
-                    Divider().padding(.leading, 48)
-                }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                ForEach(applications) { applicationTile($0) }
             }
             if category == "Applications", searchText.isEmpty {
                 Button("Choose Application…") { close(); browse("Choose Application…") }.buttonStyle(.borderless).font(.callout).padding(.top, 6)
             }
         }
+    }
+    private func applicationTile(_ entry: Entry) -> some View {
+        VStack(spacing: 8) {
+            if let app = entry.application { InstalledApplicationIcon(application: app).accessibilityHidden(true) }
+            VStack(spacing: 2) {
+                Text(entry.title).font(.system(size: 13, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
+                if !entry.detail.isEmpty { Text(entry.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+            }.frame(height: 40, alignment: .top)
+            HStack(spacing: 6) {
+                if added(entry) { Text("Added").font(.caption2).foregroundStyle(.secondary) }
+                addButton(entry)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .islandCard(radius: DockDesign.Radius.group, padding: 12, selected: isSelected(entry.id), hoverable: true)
+        .id(entry.id)
+        .help(entry.application?.url.path ?? entry.title)
     }
     private func emptyState(title: String, detail: String, symbol: String) -> some View {
         VStack(spacing: 9) {
@@ -311,29 +340,14 @@ struct AddLibrary: View {
     private func escape() { if !query.isEmpty { query = "" } else { close() } }
 }
 
-/// Gallery entry: borderless until hovered; the keyboard selection gets an accent outline.
-private struct LibraryCardStyle: ViewModifier {
-    var selected: Bool
-    @State private var hovered = false
-    @DockAccessibilityStyle() private var accessibility
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
-        content.padding(12)
-            .background(selected ? DockDesign.selection : hovered ? DockDesign.hover : .clear, in: shape)
-            .overlay(shape.strokeBorder(selected ? DockDesign.accent : accessibility.contrast == .increased ? DockDesign.Outline.color(accessibility.contrast) : .clear,
-                                        lineWidth: selected ? 1.5 : DockDesign.Outline.controlWidth(accessibility.contrast)))
-            .onHover { hovered = $0 }
-    }
-}
-
 private struct InstalledApplicationIcon: View {
     var application: InstalledApplication
     @State private var icon: NSImage?
     var body: some View {
         Group {
             if let icon { Image(nsImage: icon).resizable().scaledToFit() }
-            else { Image(systemName: "app.fill").font(.system(size: 24)).foregroundStyle(.secondary) }
-        }.frame(width: 30, height: 30)
+            else { Image(systemName: "app.fill").font(.system(size: 34)).foregroundStyle(.secondary) }
+        }.frame(width: 44, height: 44)
             .task(id: application.id) {
                 let url = application.url
                 let worker = Task.detached(priority: .utility) { InstalledApplicationIconLoader.load(at: url) }

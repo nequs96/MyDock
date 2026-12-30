@@ -25,21 +25,26 @@ struct DiagnosticsPreviewSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Review diagnostics").font(.title2.weight(.semibold))
-            Text("Includes app/build versions, item counts, settings and recent event codes. Excludes profile names, file paths, widget content and credentials. Nothing is uploaded. Save writes exactly the report shown below.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            ScrollView {
-                Text(payload.text).font(.system(size: 11, design: .monospaced))
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
-            }.frame(minHeight: 240).background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            IslandSheetHeader(title: "Review diagnostics",
+                              subtitle: "Includes app/build versions, item counts, settings and recent event codes. Excludes profile names, file paths, widget content and credentials. Nothing is uploaded. Save writes exactly the report shown below.")
+            report
             if let errorMessage { Text(errorMessage).font(.caption).foregroundStyle(.orange).textSelection(.enabled) }
             HStack {
-                Text("\(payload.data.count.formatted()) bytes").font(.caption).foregroundStyle(.secondary)
+                IslandTag(text: "\(payload.data.count.formatted()) bytes", symbol: "doc.text")
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 Button("Save Reviewed Report…", action: save).buttonStyle(DockButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
             }
-        }.padding(24).frame(width: 620, height: 540)
+        }.padding(24).frame(width: 620, height: 560).background(DockDesign.page).buttonStyle(DockButtonStyle())
+    }
+
+    private var report: some View {
+        ScrollView {
+            Text(payload.text).font(.system(size: 11, design: .monospaced))
+                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(4)
+        }
+        .frame(minHeight: 240)
+        .islandCard(radius: DockDesign.Radius.group, padding: 10)
     }
 
     private func save() {

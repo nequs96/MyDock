@@ -211,25 +211,32 @@ struct WidgetGalleryView: View {
 
 struct PresetLibraryTile: View {
     var preset: DockStarterPreset
-    @State private var hovered = false
     @State private var items: [DockItem] = []
     var body: some View {
-        HStack(spacing: 24) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(preset.title).font(.system(size: 15, weight: .semibold))
-                Text(preset.detail).font(DockDesign.caption).foregroundStyle(.secondary).lineLimit(2)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 6) {
-                ForEach(items.filter { $0.type == .application }.prefix(3)) { item in
-                    Image(nsImage: AppLauncher.icon(for: item, size: 28)).resizable().scaledToFit().frame(width: 28, height: 28)
-                }
-                ForEach(preset.widgetKinds.prefix(2), id: \.self) { kind in
-                    WidgetCardPreview(kind: kind, width: 92, displayScale: 0.6)
-                }
-            }.accessibilityHidden(true)
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovered ? DockDesign.hover : Color.clear, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group))
-            .contentShape(Rectangle()).onHover { hovered = $0 }
-            .task { items = preset.resolve().items }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                DockSymbolTile(symbol: preset.symbol, color: preset.color.displayColor, size: 36)
+                Text(preset.title).font(.islandCardTitle).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            Text(preset.detail).font(DockDesign.caption).foregroundStyle(.secondary).lineLimit(2)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .topLeading)
+            sample
+        }
+        .islandCard(radius: DockDesign.Radius.stage, padding: 14, hoverable: true)
+        .task { items = preset.resolve().items }
+    }
+    private var sample: some View {
+        HStack(spacing: 6) {
+            ForEach(items.filter { $0.type == .application }.prefix(3)) { item in
+                Image(nsImage: AppLauncher.icon(for: item, size: 28)).resizable().scaledToFit().frame(width: 28, height: 28)
+            }
+            ForEach(preset.widgetKinds.prefix(2), id: \.self) { kind in
+                WidgetCardPreview(kind: kind, width: 92, displayScale: 0.6)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 36)
+        .accessibilityHidden(true)
     }
 }

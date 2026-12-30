@@ -42,7 +42,7 @@ enum PremiumVisualQA {
             for item in items {
                 let kind = item.widgetKind!
                 let name = kind.lowercased().replacingOccurrences(of: " ", with: "-")
-                try await render(WidgetConfigurationSheet(store: store, item: item, profileID: id), name: "tools-configure-" + name + "-" + suffix, size: NSSize(width: 488, height: 660), scheme: scheme, directory: directory)
+                try await render(WidgetConfigurationSheet(store: store, item: item, profileID: id), name: "tools-configure-" + name + "-" + suffix, size: NSSize(width: 512, height: 660), scheme: scheme, directory: directory)
                 try await render(WidgetPopout(store: store, item: item, profileID: id, showsCustomize: false).padding(20).background(WidgetDesign.surface), name: "tools-popout-" + name + "-" + suffix, size: NSSize(width: 460, height: 600), scheme: scheme, directory: directory)
                 if ["File Shelf", "Text Snippets", "Quick Links"].contains(kind) {
                     let empty = DockItem.widget(kind)
@@ -185,7 +185,7 @@ enum PremiumVisualQA {
                 try await render(WidgetPopout(store: store, item: item, profileID: everyday, showsCustomize: false).padding(24),
                                  name: "configure-" + kind, size: NSSize(width: 488, height: 420), scheme: .dark, directory: directory)
                 try await render(WidgetConfigurationSheet(store: store, item: item, profileID: everyday, maximumHeight: 520),
-                                 name: "configure-sheet-" + kind, size: NSSize(width: 488, height: 520), scheme: .dark, directory: directory)
+                                 name: "configure-sheet-" + kind, size: NSSize(width: 512, height: 520), scheme: .dark, directory: directory)
             }
             for position in DockPosition.allCases {
                 store.updateSettings { $0.customDockPosition = position }
@@ -366,7 +366,7 @@ enum PremiumVisualQA {
                 let item = profile.items.first { $0.widgetKind == kind } ?? DockItem.widget(kind)
                 try await render(WidgetConfigurationSheet(store: store, item: item, profileID: id, maximumHeight: 680),
                                  name: "adaptive-configure-" + kind.lowercased().replacingOccurrences(of: " ", with: "-") + "-" + suffix,
-                                 size: NSSize(width: 488, height: 680), scheme: scheme, directory: directory)
+                                 size: NSSize(width: 512, height: 680), scheme: scheme, directory: directory)
             }
             try await render(VStack(alignment: .leading, spacing: 18) {
                 Text("Icon treatment only · layout and information stay constant").font(.caption).foregroundStyle(.secondary)
@@ -522,7 +522,7 @@ enum PremiumVisualQA {
                 let item = profile.items.first { $0.widgetKind == kind }!
                 try await render(WidgetConfigurationSheet(store: store, item: item, profileID: id, maximumHeight: 580),
                                  name: "configure-" + kind.lowercased().replacingOccurrences(of: " ", with: "-") + "-" + suffix,
-                                 size: NSSize(width: 488, height: 580), scheme: scheme, directory: directory)
+                                 size: NSSize(width: 512, height: 580), scheme: scheme, directory: directory)
             }
             // Capability-derived states: advertised layouts, first-run setup/empty states and Calendar's production states.
             try await renderSemanticLayoutPages(suffix: suffix, scheme: scheme, directory: directory, matrix: &matrix)
