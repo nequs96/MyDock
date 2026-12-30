@@ -29,8 +29,11 @@ struct RevealHandleView: View {
             if isVisible {
                 Capsule()
                     .fill(accessibility.reduceTransparency ? AnyShapeStyle(Color(nsColor: .windowBackgroundColor)) : AnyShapeStyle(.ultraThinMaterial))
-                    .overlay(Capsule().fill(color.opacity(accessibility.reduceTransparency ? 1 : 0.65)))
-                    .padding(position == .bottom ? .horizontal : .vertical, 4)
+                    .overlay(Capsule().fill(color.opacity(accessibility.reduceTransparency ? 1 : 0.55)))
+                    // The light rim keeps the thin handle visible on dark wallpapers.
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
+                    .padding(position == .bottom ? .horizontal : .vertical, 3)
+                    .padding(position == .bottom ? .vertical : .horizontal, 1)
             } else {
                 Color.clear
             }
@@ -333,7 +336,7 @@ struct CustomDockView: View {
         .background {
             // The live panel uses the native window shadow; the preview has no window.
             DockMaterialSurface(settings: settings, color: profileColor)
-                .shadow(color: .black.opacity(isPreview && settings.customDockStyle.shadow ? 0.28 : 0), radius: 8, y: 4)
+                .shadow(color: .black.opacity(isPreview && settings.customDockStyle.shadow ? 0.22 : 0), radius: 8, y: 4)
         }
         .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.transform, value: profile.id)
         .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.reorder, value: profile.items.map(\.id))
@@ -385,37 +388,9 @@ struct CustomDockView: View {
         guard settings.customDockStyle.indicator != .off, item.type == .application else { return false }
         // A sample preview has no running apps, so mark its first one to show the style.
         if isPreview && !usesLivePreviewData { return profile.items.first(where: { $0.type == .application })?.id == item.id }
-        return item.url.map { runningApplicationURLs.contains(InstalledApplicationIdentity.normalizedURL($0)) } ?? false
-    }
-
-    private var indicatorAlignment: Alignment {
-        switch settings.customDockPosition {
-        case .bottom: .bottom
-        case .left: .leading
-        case .right: .trailing
-        }
-    }
-
-    private func runningIndicator(scale: CGFloat) -> some View {
-        let horizontal = settings.customDockPosition == .bottom
-        let long = (settings.customDockStyle.indicator == .bar ? 14 : 4) * scale
-        let thin = (settings.customDockStyle.indicator == .bar ? 3 : 4) * scale
-        return Capsule().fill(Color.primary.opacity(0.75))
-            .frame(width: horizontal ? long : thin, height: horizontal ? thin : long)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private func itemIcon(_ item: DockItem, size iconSize: CGFloat) -> some View {
-        if item.type == .folder {
-            folderIconView(item, size: iconSize)
-        } else if item.type == .file, item.url != nil {
-            DockFileThumbnailView(item: item, size: iconSize)
-        } else if item.type == .application {
-            DockApplicationIconView(item: item, size: iconSize)
-        } else {
-            Image(nsImage: AppLauncher.icon(for: item, size: iconSize))
-                .resizable().scaledToFit().frame(width: iconSize, height: iconSize)
-        }
+        // A pinned app that was moved or updated in place is found at its resolved location.
+        return [item.url, AppLauncher.resolvedURL(for: item)].compactMap { $0 }
+            .contains { runningApplicationURLs.contains(InstalledApplicationIdentity.normalizedURL($0)) }
     }
 
     private func resizeGrip(horizontal: Bool) -> some View {
@@ -423,9 +398,7 @@ struct CustomDockView: View {
         let layoutSize = DockResizeGripGeometry.layoutSize(horizontal: horizontal, scale: scale)
         let hitSize = DockResizeGripGeometry.hitSize(horizontal: horizontal, scale: scale)
         let outset = DockResizeGripGeometry.hitOutset(horizontal: horizontal, scale: scale)
-        return RoundedRectangle(cornerRadius: 1)
-            .fill(Color.primary.opacity(resizeGripHovered ? 0.45 : 0.20))
-            .frame(width: horizontal ? 1 : 30, height: horizontal ? 30 : 1)
+        return DockSeparatorLine(horizontal: horizontal, scale: scale, emphasized: resizeGripHovered)
             .frame(width: layoutSize.width, height: layoutSize.height)
             .frame(width: hitSize.width, height: hitSize.height)
             .background(DockResizeCursor(horizontal: horizontal))
@@ -514,9 +487,10 @@ struct CustomDockView: View {
             switch entry {
             case .item(let item, let pinned):
                 if item.type == .spacer {
-                    let spacer = RoundedRectangle(cornerRadius: 2).fill(.primary.opacity(0.12))
+                    let spacer = DockSpacerMark(scale: size)
                         .frame(width: horizontal ? entry.length(settings: settings, scale: size) : 42 * size,
                                height: horizontal ? 42 * size : entry.length(settings: settings, scale: size))
+                        .contentShape(Rectangle())
                         .accessibilityLabel(item.displayName)
                     if isPreview { spacer.allowsHitTesting(false) }
                     else { spacer
@@ -531,8 +505,7 @@ struct CustomDockView: View {
             case .insertion:
                 Group {
                     if isPreview {
-                        RoundedRectangle(cornerRadius: 1).fill(Color.primary.opacity(0.20))
-                            .frame(width: horizontal ? 1 : 30, height: horizontal ? 30 : 1)
+                        DockSeparatorLine(horizontal: horizontal, scale: size)
                             .frame(width: horizontal ? 14 * size : 42 * size, height: horizontal ? 42 * size : 14 * size)
                     } else { resizeGrip(horizontal: horizontal) }
                 }
@@ -547,8 +520,8 @@ struct CustomDockView: View {
                         return moved || added
                     }
             case .boundary(let kind):
-                RoundedRectangle(cornerRadius: 1).fill(.primary.opacity(kind == "running" ? 0 : 0.16))
-                    .frame(width: horizontal ? 1 : 30, height: horizontal ? 30 : 1)
+                DockSeparatorLine(horizontal: horizontal, scale: size)
+                    .opacity(kind == "running" ? 0 : 1)
                     .padding(.horizontal, horizontal ? 2 * size : 0)
                     .padding(.vertical, horizontal ? 0 : 2 * size)
                     .help(kind == "running" ? "Drop a pinned app here to unpin it" : "Minimized windows")
@@ -593,26 +566,16 @@ struct CustomDockView: View {
                     WidgetCompactView(store: store, item: item, profileID: profile.id, sampleMode: isPreview && !usesLivePreviewData, presentationSettings: settings)
                         .scaleEffect(size)
                         .frame(width: tileWidth, height: 54 * size)
-                } else if (item.type == .folder && item.showsFolderLabel) || settings.customDockStyle.showItemLabels {
-                    VStack(spacing: 0) {
-                        itemIcon(item, size: 40 * size)
-                        Text(item.displayName)
-                            .font(.system(size: 8 * size, weight: .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                            .frame(maxWidth: tileWidth - 2 * size)
-                    }
-                    .frame(width: tileWidth, height: 54 * size)
                 } else {
-                    itemIcon(item, size: 48 * size)
-                    .frame(width: 48 * size, height: 48 * size)
-                    .padding(3 * size)
+                    DockTileFace(item: item, width: tileWidth, scale: size, showsName: settings.customDockStyle.showItemLabels)
                 }
             }
             .frame(width: tileWidth, height: 54 * size)
-            .background(popouts.tabIDs.contains(item.id) ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 13 * size))
-            .overlay(alignment: indicatorAlignment) {
-                if showsRunningIndicator(item) { runningIndicator(scale: size) }
+            .background(tileBackground(item), in: RoundedRectangle(cornerRadius: 12 * size, style: .continuous))
+            .overlay(alignment: DockRunningIndicator.alignment(settings.customDockPosition)) {
+                if showsRunningIndicator(item) {
+                    DockRunningIndicator(style: settings.customDockStyle.indicator, position: settings.customDockPosition, scale: size)
+                }
             }
             .overlay(alignment: .bottomTrailing) {
                 if AppLauncher.isMissingTarget(item) {
@@ -644,20 +607,18 @@ struct CustomDockView: View {
             .help(AppLauncher.isMissingTarget(item) ? "\(item.displayName) · Saved location unavailable" : item.displayName)
             .accessibilityValue(showsRunningIndicator(item) ? "Running" : "")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DockTileButtonStyle())
         .accessibilityHint(AppLauncher.isMissingTarget(item)
             ? "Saved location unavailable. Re-add the item from its current location."
             : "")
         .scaleEffect(magnification(center: center, isWidget: item.type == .widget), anchor: magnificationAnchor)
         .zIndex(hoveredItemID == item.id ? 2 : 0)
         .onHover { isHovered in
-            guard settings.magnificationEnabled,
-                  !accessibility.reduceMotion else {
-                hoveredItemID = nil
-                return
-            }
-            hoveredItemID = isHovered ? item.id : nil
+            // The next tile's enter can arrive before this tile's exit.
+            if isHovered { hoveredItemID = item.id }
+            else if hoveredItemID == item.id { hoveredItemID = nil }
         }
+        .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : .easeOut(duration: 0.12), value: hoveredItemID == item.id)
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
             guard !isPreview, item.type == .folder else { return }
             longPressTriggeredItemID = item.id
@@ -669,10 +630,6 @@ struct CustomDockView: View {
         })
         .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : .easeOut(duration: 0.12), value: hoverPosition == nil)
         .contextMenu {
-            switchProfileMenu
-            Divider()
-            Button("Settings…", systemImage: "gearshape") { openSettings(.dock) }
-            Divider()
             if item.type == .widget {
                 Button("Configure Widget…") { popouts.open(item.id) }
                 if item.id != systemTrashItem.id, settings.customDockPosition == .bottom {
@@ -684,8 +641,10 @@ struct CustomDockView: View {
                         }
                     }
                 }
-                Button("Duplicate Widget", systemImage: "plus.square.on.square") {
-                    store.duplicateWidget(item.id, in: profile.id)
+                if item.id != systemTrashItem.id {
+                    Button("Duplicate Widget", systemImage: "plus.square.on.square") {
+                        store.duplicateWidget(item.id, in: profile.id)
+                    }
                 }
             } else if item.type == .folder {
                 Button("Browse Contents") { popouts.open(item.id) }
@@ -757,11 +716,15 @@ struct CustomDockView: View {
                     store.updateItem(item.id, in: profile.id) { $0 = repaired }
                 }
             }
+            Divider()
             if pinned {
                 Button("Remove from Dock", role: .destructive) { store.removeItem(item.id, from: profile.id) }
             } else {
                 Button("Keep in Dock") { store.add(item, to: profile.id) }
             }
+            Divider()
+            switchProfileMenu
+            Button("Settings…", systemImage: "gearshape") { openSettings(.dock) }
         }
         .popover(isPresented: Binding(get: { popouts.anchorID == item.id }, set: { if !$0 { popouts.dismiss() } }), arrowEdge: popoutArrowEdge) {
             if let activeItem = popoutItem(for: popouts.activeID) {
@@ -791,7 +754,7 @@ struct CustomDockView: View {
                 .dropDestination(for: DockDragPayload.self) { values, _ in
                     handleTypedDrop(values, before: item.id)
                 }
-                .help("\(item.displayName) · Drag to reorder")
+                .help(AppLauncher.isMissingTarget(item) ? "\(item.displayName) · Saved location unavailable" : "\(item.displayName) · Drag to reorder")
         } else if !isPreview, !pinned, item.type == .application,
                   popouts.anchorID == nil {
             tile.allowsHitTesting(!isPreview)
@@ -804,13 +767,11 @@ struct CustomDockView: View {
         }
     }
 
-    @ViewBuilder private func folderIconView(_ item: DockItem, size: CGFloat) -> some View {
-        if item.hasCustomFolderIcon {
-            DockFolderIconView(item: item, size: size)
-        } else {
-            Image(nsImage: AppLauncher.icon(for: item, size: size))
-                .resizable().scaledToFit().frame(width: size, height: size)
-        }
+    private func tileBackground(_ item: DockItem) -> Color {
+        if popouts.tabIDs.contains(item.id) { return Color.accentColor.opacity(0.22) }
+        // Widgets have their own hover treatment, and magnification is feedback enough.
+        guard hoveredItemID == item.id, item.type != .widget, !settings.magnificationEnabled else { return .clear }
+        return Color.primary.opacity(0.08)
     }
 
     private func editFolderName(_ item: DockItem) {
@@ -1014,13 +975,13 @@ private struct WindowDockTile: View {
                 }
             }
                 .frame(width: size, height: size)
-                .padding(3)
+                .padding(size / 16)
                 .overlay(alignment: .bottomTrailing) {
                     Circle().fill(window.isMinimized ? Color.orange : Color.green)
                         .frame(width: 7, height: 7).overlay(Circle().stroke(.black.opacity(0.35), lineWidth: 0.5))
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DockTileButtonStyle())
         .help("\(window.title) · \(window.applicationName)")
         .accessibilityLabel("\(window.isMinimized ? "Minimized window" : "Window"): \(window.title), \(window.applicationName)")
         .contextMenu {
@@ -1033,6 +994,114 @@ private struct WindowDockTile: View {
             Divider()
             switchProfileMenu
         }
+    }
+}
+
+/// Icon (and optional name) of a non-widget tile. The editor canvas uses the same view.
+struct DockTileFace: View {
+    var item: DockItem
+    var width: CGFloat
+    var scale: CGFloat
+    var showsName: Bool
+
+    var body: some View {
+        if (item.type == .folder && item.showsFolderLabel) || showsName {
+            VStack(spacing: 0) {
+                icon(40 * scale)
+                Text(item.displayName)
+                    .font(.system(size: 8 * scale, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .frame(maxWidth: width - 2 * scale)
+            }
+            .frame(width: width, height: 54 * scale)
+        } else {
+            icon(48 * scale)
+                .frame(width: 48 * scale, height: 48 * scale)
+                .padding(3 * scale)
+        }
+    }
+
+    @ViewBuilder private func icon(_ size: CGFloat) -> some View {
+        if item.type == .folder, item.hasCustomFolderIcon {
+            DockFolderIconView(item: item, size: size)
+        } else if item.type == .file, item.url != nil {
+            DockFileThumbnailView(item: item, size: size)
+        } else if item.type == .application {
+            DockApplicationIconView(item: item, size: size)
+        } else {
+            Image(nsImage: AppLauncher.icon(for: item, size: size))
+                .resizable().scaledToFit().frame(width: size, height: size)
+        }
+    }
+}
+
+/// Running mark that sits in the surface padding, on the screen-edge side of the tile.
+struct DockRunningIndicator: View {
+    var style: DockIndicatorStyle
+    var position: DockPosition
+    var scale: CGFloat
+
+    static func alignment(_ position: DockPosition) -> Alignment {
+        switch position {
+        case .bottom: .bottom
+        case .left: .leading
+        case .right: .trailing
+        }
+    }
+
+    var body: some View {
+        let horizontal = position == .bottom
+        let long = (style == .bar ? 14 : 4) * scale
+        let thin = (style == .bar ? 3 : 4) * scale
+        Capsule().fill(Color.primary.opacity(0.6))
+            .frame(width: horizontal ? long : thin, height: horizontal ? thin : long)
+            .offset(x: horizontal ? 0 : (position == .left ? -outset : outset), y: horizontal ? outset : 0)
+            .accessibilityHidden(true)
+    }
+
+    /// Before macOS 14 the scroll view clips to the tiles, so the mark stays inside them.
+    private var outset: CGFloat {
+        if #available(macOS 14.0, *) { return 4 * scale }
+        return 0
+    }
+}
+
+/// Hairline between groups; it thickens while the resize grip is hovered.
+struct DockSeparatorLine: View {
+    var horizontal: Bool
+    var scale: CGFloat
+    var emphasized = false
+
+    var body: some View {
+        let thickness: CGFloat = emphasized ? 3 : 1
+        Capsule().fill(Color.primary.opacity(emphasized ? 0.4 : 0.15))
+            .frame(width: horizontal ? thickness : 32 * scale, height: horizontal ? 32 * scale : thickness)
+    }
+}
+
+/// A spacer is mostly empty room; the small dot keeps it findable for dragging.
+struct DockSpacerMark: View {
+    var scale: CGFloat
+
+    var body: some View {
+        ZStack {
+            Color.clear
+            Circle().fill(Color.primary.opacity(0.18)).frame(width: 3 * scale, height: 3 * scale)
+        }
+        .accessibilityElement()
+    }
+}
+
+private struct DockTileButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 

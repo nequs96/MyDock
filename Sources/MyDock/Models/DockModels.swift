@@ -1110,9 +1110,9 @@ struct AppSettings: Codable, Equatable {
     var activeCustomProfileID: UUID?
     var customDockPosition: DockPosition = .bottom
     var customDockSize: Double = 1
-    var customDockItemSpacing: Double = 8
-    var customDockCornerRadius: Double = 24
-    var customDockTintStrength: Double = 0.08
+    var customDockItemSpacing: Double = 6
+    var customDockCornerRadius: Double = 22
+    var customDockTintStrength: Double = 0.04
     var customDockGlassOpacity: Double = 0
     var customDockStyle = DockStyleOptions()
     var dockAnimationSpeed: Double = 1
@@ -1165,9 +1165,9 @@ struct AppSettings: Codable, Equatable {
         activeCustomProfileID = try values.decodeIfPresent(UUID.self, forKey: .activeCustomProfileID)
         customDockPosition = try values.decodeIfPresent(DockPosition.self, forKey: .customDockPosition) ?? .bottom
         customDockSize = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .customDockSize), default: 1, range: 0.65...1.5)
-        customDockItemSpacing = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .customDockItemSpacing), default: 8, range: DockAppearanceBounds.itemSpacing)
-        customDockCornerRadius = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .customDockCornerRadius), default: 24, range: DockAppearanceBounds.cornerRadius)
-        customDockTintStrength = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .customDockTintStrength), default: 0.08, range: DockAppearanceBounds.tintStrength)
+        customDockItemSpacing = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .customDockItemSpacing), default: 6, range: DockAppearanceBounds.itemSpacing)
+        customDockCornerRadius = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .customDockCornerRadius), default: 22, range: DockAppearanceBounds.cornerRadius)
+        customDockTintStrength = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .customDockTintStrength), default: 0.04, range: DockAppearanceBounds.tintStrength)
         customDockWidgetStyle = try values.decodeIfPresent(CustomDockWidgetStyle.self, forKey: .customDockWidgetStyle) ?? .cards
         showWidgetLabels = try values.decodeIfPresent(Bool.self, forKey: .showWidgetLabels) ?? true
         customDockDisplayID = try values.decodeIfPresent(UInt32.self, forKey: .customDockDisplayID)

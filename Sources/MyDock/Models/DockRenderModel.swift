@@ -56,7 +56,7 @@ enum DockRenderEntry: Identifiable {
         case .item(let item, _): DockSurfaceMetrics.itemLength(item, settings: settings, scale: scale)
         case .boundary: 5 * scale
         case .insertion: 14 * scale
-        case .window: 48 * scale + 6
+        case .window: 54 * scale
         }
     }
 }

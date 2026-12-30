@@ -19,17 +19,17 @@ enum DockIndicatorStyle: String, Codable, CaseIterable, Identifiable {
     var title: String { switch self { case .off: "None"; case .dot: "Dot"; case .bar: "Bar" } }
 }
 
-/// Finer surface and item styling. Every default reproduces the original Dock look, so
-/// settings and appearance snapshots saved by older builds are unchanged.
+/// Finer surface and item styling. The defaults describe the standard Dock look; values
+/// that were saved explicitly are always kept.
 struct DockStyleOptions: Codable, Hashable {
     /// `#RRGGBB` background tint. Nil follows the Dock's color.
     var tintHex: String?
     var backgroundOpacity: Double = 1
-    var borderWidth: Double = 1
-    var borderOpacity: Double = 0.08
-    var shadow = false
-    var padding: Double = 11
-    var indicator: DockIndicatorStyle = .off
+    var borderWidth: Double = 0.5
+    var borderOpacity: Double = 0.12
+    var shadow = true
+    var padding: Double = 8
+    var indicator: DockIndicatorStyle = .dot
     var showItemLabels = false
     var magnificationAmount: Double = 0.38
 
@@ -37,20 +37,21 @@ struct DockStyleOptions: Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = DockStyleOptions()
         func number(_ key: CodingKeys, _ fallback: Double, _ range: ClosedRange<Double>) throws -> Double {
             guard let value = try values.decodeIfPresent(Double.self, forKey: key), value.isFinite else { return fallback }
             return min(max(value, range.lowerBound), range.upperBound)
         }
         let hex = try values.decodeIfPresent(String.self, forKey: .tintHex)
         tintHex = hex.flatMap { HexColor.components($0) == nil ? nil : $0 }
-        backgroundOpacity = try number(.backgroundOpacity, 1, DockAppearanceBounds.backgroundOpacity)
-        borderWidth = try number(.borderWidth, 1, DockAppearanceBounds.borderWidth)
-        borderOpacity = try number(.borderOpacity, 0.08, DockAppearanceBounds.borderOpacity)
-        shadow = try values.decodeIfPresent(Bool.self, forKey: .shadow) ?? false
-        padding = try number(.padding, 11, DockAppearanceBounds.padding)
-        indicator = (try? values.decodeIfPresent(DockIndicatorStyle.self, forKey: .indicator)) ?? .off
+        backgroundOpacity = try number(.backgroundOpacity, defaults.backgroundOpacity, DockAppearanceBounds.backgroundOpacity)
+        borderWidth = try number(.borderWidth, defaults.borderWidth, DockAppearanceBounds.borderWidth)
+        borderOpacity = try number(.borderOpacity, defaults.borderOpacity, DockAppearanceBounds.borderOpacity)
+        shadow = try values.decodeIfPresent(Bool.self, forKey: .shadow) ?? defaults.shadow
+        padding = try number(.padding, defaults.padding, DockAppearanceBounds.padding)
+        indicator = (try? values.decodeIfPresent(DockIndicatorStyle.self, forKey: .indicator)) ?? defaults.indicator
         showItemLabels = try values.decodeIfPresent(Bool.self, forKey: .showItemLabels) ?? false
-        magnificationAmount = try number(.magnificationAmount, 0.38, DockAppearanceBounds.magnificationAmount)
+        magnificationAmount = try number(.magnificationAmount, defaults.magnificationAmount, DockAppearanceBounds.magnificationAmount)
     }
 
     var isValid: Bool {
@@ -68,15 +69,15 @@ struct DockStyleOptions: Codable, Hashable {
 enum DockShapePreset: String, CaseIterable, Identifiable {
     case classic, pill, outlined, floating, flat
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .classic ? "Default" : rawValue.capitalized }
 
     private var values: (radius: Double, padding: Double, width: Double, opacity: Double, shadow: Bool) {
         switch self {
-        case .classic: (24, 11, 1, 0.08, false)
-        case .pill: (50, 11, 1, 0.12, false)
-        case .outlined: (16, 11, 2, 0.35, false)
-        case .floating: (22, 13, 1, 0.12, true)
-        case .flat: (6, 9, 0, 0, false)
+        case .classic: (22, 8, 0.5, 0.12, true)
+        case .pill: (50, 9, 0.5, 0.12, true)
+        case .outlined: (16, 9, 2, 0.35, false)
+        case .floating: (26, 13, 1, 0.12, true)
+        case .flat: (6, 6, 0, 0, false)
         }
     }
 

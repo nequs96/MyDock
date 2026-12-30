@@ -18,6 +18,12 @@ struct DockMaterialSurface: View {
     private var borderWidth: CGFloat {
         contrast == .increased ? max(DockDesign.Outline.dockWidth(contrast), CGFloat(style.borderWidth)) : CGFloat(style.borderWidth)
     }
+    private var scheme: ColorScheme {
+        settings.customDockTheme == .dark ? .dark : settings.customDockTheme == .light ? .light
+            : settings.customDockMaterial == .dark ? .dark : systemAppearance.scheme
+    }
+    /// A faint lit top edge separates the surface from the wallpaper without a heavier border.
+    private var showsEdgeLight: Bool { !reduceTransparency && contrast != .increased && style.borderWidth > 0 }
     var body: some View {
         ZStack {
             if !reduceTransparency && [.liquidGlass, .liquidGlassClear].contains(settings.customDockMaterial) {
@@ -25,12 +31,16 @@ struct DockMaterialSurface: View {
             }
             surface.opacity(reduceTransparency ? 1 : style.backgroundOpacity)
             if !reduceTransparency { shape.fill(tint.opacity(settings.customDockTintStrength)) }
+            if showsEdgeLight {
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.14 : 0.5), .white.opacity(0)],
+                                                  startPoint: .top, endPoint: .center), lineWidth: 1)
+            }
         }
         // Glass owns its edge lighting. Keep its backing layers inside the
         // surface rather than casting a shadow from the rectangular host.
         .clipShape(shape)
         .overlay(shape.strokeBorder(borderColor, lineWidth: borderWidth))
-        .environment(\.colorScheme, settings.customDockTheme == .dark ? .dark : settings.customDockTheme == .light ? .light : settings.customDockMaterial == .dark ? .dark : systemAppearance.scheme)
+        .environment(\.colorScheme, scheme)
     }
     @ViewBuilder private var surface: some View {
         if reduceTransparency { shape.fill(Color(nsColor: .windowBackgroundColor)) }
@@ -38,7 +48,7 @@ struct DockMaterialSurface: View {
             switch settings.customDockMaterial {
             case .solid: shape.fill(Color(nsColor: .windowBackgroundColor))
             case .frosted: shape.fill(.ultraThinMaterial)
-            case .dark: shape.fill(Color(red: 0.10, green: 0.12, blue: 0.16))
+            case .dark: shape.fill(Color(red: 0.11, green: 0.11, blue: 0.125))
             case .liquidGlass:
                 if #available(macOS 26.0, *) { shape.fill(.clear).glassEffect(.regular, in: shape) }
                 else { shape.fill(.ultraThinMaterial) }

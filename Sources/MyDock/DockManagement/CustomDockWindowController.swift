@@ -261,8 +261,7 @@ final class CustomDockWindowController {
     private func place(_ panel: NSPanel, on screen: NSScreen, profile: DockProfile, settings: AppSettings, animate: Bool = false) -> NSRect {
         let visible = dockPlacementFrame(on: screen)
         let scale = CGFloat(min(max(settings.customDockSize, 0.65), 1.5))
-        let tileLength = (54 + DockSurfaceMetrics.magnificationHeadroom(settings: settings)) * scale
-        let surfaceInset = 2 * CGFloat(settings.customDockStyle.padding) * scale
+        let crossLength = DockSurfaceMetrics.crossLength(settings: settings, scale: scale)
         let model = DockRenderModel(profile: profile, settings: settings, runningApplications: RuntimeDockApplications.items(),
                                     windows: WindowAccessibilityMonitor.shared.windows,
                                     runningMediaSources: NowPlayingMonitor.shared.runningSources,
@@ -274,14 +273,14 @@ final class CustomDockWindowController {
         switch settings.customDockPosition {
         case .bottom:
             let width = length
-            let height = tileLength + surfaceInset
+            let height = crossLength
             frame = NSRect(x: visible.midX - width / 2, y: visible.minY + 10, width: width, height: height)
         case .left:
-            let width = tileLength + surfaceInset
+            let width = crossLength
             let height = length
             frame = NSRect(x: visible.minX + 10, y: visible.midY - height / 2, width: width, height: height)
         case .right:
-            let width = tileLength + surfaceInset
+            let width = crossLength
             let height = length
             frame = NSRect(x: visible.maxX - width - 10, y: visible.midY - height / 2, width: width, height: height)
         }
