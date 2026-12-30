@@ -16,11 +16,11 @@ struct AIAccountConnectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Image(systemName: provider == .codex ? "terminal" : "sparkle")
-                    .font(.system(size: 16, weight: .medium)).foregroundStyle(.secondary)
-                    .frame(width: 24).accessibilityHidden(true)
+                SettingsDisc(symbol: provider == .codex ? "terminal" : "sparkle",
+                             color: provider == .codex ? MyDockSettingsPage.general.islandTint : MyDockSettingsPage.behavior.islandTint,
+                             size: 30)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(provider == .claude ? "Claude Code" : "Codex").font(.system(size: 13, weight: .semibold))
+                    Text(provider == .claude ? "Claude Code" : "Codex").font(.system(size: 13, weight: .bold, design: .rounded))
                     Text(checking ? "Looking for an account on this Mac…" : status?.message ?? "Find an account already signed in on this Mac")
                         .font(DockDesign.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }

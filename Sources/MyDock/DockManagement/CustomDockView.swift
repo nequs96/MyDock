@@ -497,7 +497,7 @@ struct CustomDockView: View {
     }
 
     private func stackSpacing(_ size: CGFloat) -> CGFloat {
-        (settings.customDockStyle.islands ? DockRenderModel.islandGap : CGFloat(settings.customDockItemSpacing)) * size
+        CGFloat(settings.customDockStyle.islands ? settings.customDockStyle.islandGap : settings.customDockItemSpacing) * size
     }
 
     @ViewBuilder private func segmentViews(model: DockRenderModel, horizontal: Bool, size: CGFloat) -> some View {
@@ -604,18 +604,21 @@ struct CustomDockView: View {
         } label: {
             Group {
                 if item.type == .widget {
-                    WidgetCompactView(store: store, item: item, profileID: profileID, sampleMode: isPreview && !usesLivePreviewData, presentationSettings: settings)
+                    widgetFace(item, width: tileWidth / size)
+                        .environment(\.dockWidgetAccent, Color(dockHex: settings.customDockStyle.accentHex))
                         .scaleEffect(size)
                         .frame(width: tileWidth, height: 54 * size)
                 } else {
-                    DockTileFace(item: item, width: tileWidth, scale: size, showsName: settings.customDockStyle.showItemLabels)
+                    DockTileFace(item: item, width: tileWidth, scale: size, showsName: settings.customDockStyle.showItemLabels,
+                                 iconPlate: settings.customDockStyle.iconPlate, iconInset: CGFloat(settings.customDockStyle.iconInset))
                 }
             }
             .frame(width: tileWidth, height: 54 * size)
             .background(tileBackground(item), in: RoundedRectangle(cornerRadius: 12 * size, style: .continuous))
             .overlay(alignment: DockRunningIndicator.alignment(settings.customDockPosition)) {
                 if isRunning {
-                    DockRunningIndicator(style: settings.customDockStyle.indicator, position: settings.customDockPosition, scale: size)
+                    DockRunningIndicator(style: settings.customDockStyle.indicator, position: settings.customDockPosition, scale: size,
+                                         color: Color(dockHex: settings.customDockStyle.indicatorHex))
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -649,6 +652,7 @@ struct CustomDockView: View {
             .accessibilityValue(isRunning ? "Running" : "")
         }
         .buttonStyle(DockTileButtonStyle())
+        .modifier(hoverModifier(item, size: size))
         .accessibilityHint(isMissing
             ? "Saved location unavailable. Re-add the item from its current location."
             : "")
@@ -808,10 +812,33 @@ struct CustomDockView: View {
         }
     }
 
+    @ViewBuilder private func widgetFace(_ item: DockItem, width: CGFloat) -> some View {
+        if item.widgetKind == "Clock", settings.customDockStyle.clockStyle != .standard {
+            DockClockWidgetFace(style: settings.customDockStyle.clockStyle,
+                                width: settings.customDockPosition == .bottom ? width : 54,
+                                flat: settings.customDockStyle.islands)
+        } else {
+            WidgetCompactView(store: store, item: item, profileID: profileID,
+                              sampleMode: isPreview && !usesLivePreviewData, presentationSettings: settings)
+        }
+    }
+
+    private func hoverModifier(_ item: DockItem, size: CGFloat) -> DockHoverEffectModifier {
+        DockHoverEffectModifier(effect: settings.customDockStyle.hoverEffect,
+                                hovered: !isPreview && hoveredItemID == item.id,
+                                position: settings.customDockPosition, scale: size,
+                                color: Color(dockHex: settings.customDockStyle.accentHex) ?? .accentColor,
+                                animates: !accessibility.reduceMotion && settings.dockAnimationsEnabled,
+                                reduceMotion: accessibility.reduceMotion)
+    }
+
     private func tileBackground(_ item: DockItem) -> Color {
         if popouts.tabIDs.contains(item.id) { return Color.accentColor.opacity(0.22) }
         // Widgets have their own hover treatment, and magnification is feedback enough.
-        guard hoveredItemID == item.id, item.type != .widget, !settings.magnificationEnabled else { return .clear }
+        let effect = settings.customDockStyle.hoverEffect
+        // Lift falls back to the plain highlight when motion is reduced.
+        let highlights = effect == .highlight || (effect == .lift && accessibility.reduceMotion)
+        guard highlights, hoveredItemID == item.id, item.type != .widget, !settings.magnificationEnabled else { return .clear }
         return Color.primary.opacity(0.08)
     }
 
@@ -1048,6 +1075,9 @@ struct DockTileFace: View {
     var width: CGFloat
     var scale: CGFloat
     var showsName: Bool
+    var iconPlate: DockIconPlate = .plain
+    /// Unscaled points trimmed from every side of the icon.
+    var iconInset: CGFloat = 0
 
     var body: some View {
         if (item.type == .folder && item.showsFolderLabel) || showsName {
@@ -1068,6 +1098,23 @@ struct DockTileFace: View {
     }
 
     @ViewBuilder private func icon(_ size: CGFloat) -> some View {
+        let inset = iconInset * scale
+        if iconPlate == .plain {
+            artwork(max(size - 2 * inset, 8)).frame(width: size, height: size)
+        } else {
+            ZStack {
+                if iconPlate == .circle {
+                    Circle().fill(Color.primary.opacity(0.09))
+                } else {
+                    RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Color.primary.opacity(0.09))
+                }
+                artwork(max(size * 0.74 - 2 * inset, 8))
+            }
+            .frame(width: size, height: size)
+        }
+    }
+
+    @ViewBuilder private func artwork(_ size: CGFloat) -> some View {
         if item.type == .folder, item.hasCustomFolderIcon {
             DockFolderIconView(item: item, size: size)
         } else if item.type == .file, item.url != nil {
@@ -1086,6 +1133,7 @@ struct DockRunningIndicator: View {
     var style: DockIndicatorStyle
     var position: DockPosition
     var scale: CGFloat
+    var color: Color? = nil
 
     static func alignment(_ position: DockPosition) -> Alignment {
         switch position {
@@ -1099,7 +1147,7 @@ struct DockRunningIndicator: View {
         let horizontal = position == .bottom
         let long = (style == .bar ? 14 : 4) * scale
         let thin = (style == .bar ? 3 : 4) * scale
-        Capsule().fill(Color.primary.opacity(0.6))
+        Capsule().fill(color ?? Color.primary.opacity(0.6))
             .frame(width: horizontal ? long : thin, height: horizontal ? thin : long)
             .offset(x: horizontal ? 0 : (position == .left ? -outset : outset), y: horizontal ? outset : 0)
             .accessibilityHidden(true)

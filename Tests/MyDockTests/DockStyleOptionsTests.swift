@@ -92,4 +92,78 @@ struct DockStyleOptionsTests {
         settings.customDockStyle.islands = false
         #expect(model.segments(settings: settings, scale: 1).count == 1)
     }
+
+    @Test func newStyleFieldsDefaultToTheCurrentLookAndRoundTrip() throws {
+        let old = try JSONDecoder().decode(DockStyleOptions.self, from: Data("{}".utf8))
+        #expect(old.islandGap == 8)
+        #expect(old.clockStyle == .standard)
+        #expect(old.hoverEffect == .highlight)
+        #expect(old.iconPlate == .plain)
+        #expect(old.iconInset == 0)
+        #expect(old.indicatorHex == nil)
+        #expect(old.accentHex == nil)
+
+        var settings = AppSettings()
+        settings.customDockStyle.islandGap = 20
+        settings.customDockStyle.clockStyle = .analog
+        settings.customDockStyle.hoverEffect = .glow
+        settings.customDockStyle.iconPlate = .circle
+        settings.customDockStyle.iconInset = 3
+        settings.customDockStyle.indicatorHex = "#FF0000"
+        settings.customDockStyle.accentHex = "#00FF00"
+        let data = try JSONEncoder().encode(ProfileAppearance(settings: settings))
+        let decoded = try JSONDecoder().decode(ProfileAppearance.self, from: data)
+        #expect(decoded.style == settings.customDockStyle)
+        try decoded.validate()
+    }
+
+    @Test func newStyleFieldsAreBoundedAndValidated() throws {
+        let json = #"{"islandGap":999,"iconInset":-4,"clockStyle":"sundial","hoverEffect":"spin","iconPlate":"star","accentHex":"red"}"#
+        let style = try JSONDecoder().decode(DockStyleOptions.self, from: Data(json.utf8))
+        #expect(style.islandGap == 32)
+        #expect(style.iconInset == 0)
+        #expect(style.clockStyle == .standard)
+        #expect(style.hoverEffect == .highlight)
+        #expect(style.iconPlate == .plain)
+        #expect(style.accentHex == nil)
+        #expect(style.isValid)
+        var invalid = style
+        invalid.islandGap = 0
+        #expect(!invalid.isValid)
+        invalid = style
+        invalid.indicatorHex = "nope"
+        #expect(!invalid.isValid)
+    }
+
+    @Test func completeLooksAreValidDistinctAndKeepSizeAndPosition() throws {
+        var seen: [ProfileAppearance] = []
+        for look in DockLook.allCases {
+            var settings = AppSettings()
+            settings.customDockSize = 1.2
+            settings.customDockPosition = .left
+            look.apply(to: &settings)
+            #expect(look.matches(settings))
+            #expect(settings.customDockSize == 1.2)
+            #expect(settings.customDockPosition == .left)
+            let appearance = ProfileAppearance(settings: settings)
+            try appearance.validate()
+            #expect(!seen.contains(appearance))
+            seen.append(appearance)
+        }
+        #expect(DockLook.allCases.count >= 6)
+        // The first look is the standard one.
+        #expect(DockLook.islands.matches(AppSettings()))
+    }
+
+    @Test func islandGapWidensTheDock() {
+        var settings = AppSettings()
+        settings.showRunningApps = false; settings.showMinimizedWindows = false; settings.showTrash = false
+        let app = DockItem.application(at: URL(fileURLWithPath: "/Applications/Test.app"))
+        let profile = DockProfile(name: "Test", kind: .custom, items: [.widget("Clock"), app, .widget("Battery")])
+        let model = DockRenderModel(profile: profile, settings: settings, runningApplications: [], windows: [], runningMediaSources: [])
+        let narrow = model.contentLength(settings: settings, scale: 1)
+        settings.customDockStyle.islandGap = 18
+        // Three islands have two gaps.
+        #expect(abs(model.contentLength(settings: settings, scale: 1) - narrow - 20) < 0.001)
+    }
 }

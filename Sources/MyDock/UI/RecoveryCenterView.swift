@@ -9,7 +9,7 @@ struct RecoveryCenterView: View {
     @State private var confirmingClear = false
 
     var body: some View {
-        DockSettingSection(title: "Recovery & history") {
+        SettingsCard("Recovery & history", symbol: "clock.arrow.circlepath", tint: MyDockSettingsPage.general.islandTint) {
             Text("Previous profile layouts are kept locally for 14 days, up to 25 entries and 8 MB. Credentials, connected account references, cached usage, hydration history, and running sessions are removed. Restoring creates a new profile.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Include private text for this session", isOn: $history.includeNotes)
@@ -27,7 +27,7 @@ struct RecoveryCenterView: View {
                     Spacer()
                     Button("Inspect") { selected = entry }
                     Button("Restore as New") { restore(entry) }
-                }
+                }.settingsTile()
             }
             Button("Clear History…", role: .destructive) { confirmingClear = true }.disabled(history.entries.isEmpty)
             if let message { Text(message).font(.caption).textSelection(.enabled) }

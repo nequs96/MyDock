@@ -8,20 +8,21 @@ struct AppLifecycleSettingsView: View {
     @AppStorage(MyDockInterfaceAppearance.preferenceKey, store: AppRuntimeEnvironment.defaults) private var interfaceAppearance = "system"
     @AppStorage("app.mydock.release-repository", store: AppRuntimeEnvironment.defaults) private var repositoryURL = ""
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            DockSettingSection(title: "Application") {
-                SettingsControlRow(title: "MyDock appearance") {
-                    Picker("MyDock appearance", selection: $interfaceAppearance) {
-                        ForEach(MyDockInterfaceAppearance.allCases) { Text($0.title).tag($0.rawValue) }
-                    }.pickerStyle(.segmented).frame(width: 220)
-                }
+        VStack(alignment: .leading, spacing: 18) {
+            SettingsCard("Application", symbol: "app", tint: MyDockSettingsPage.general.islandTint) {
+                SettingsGroupTitle("MyDock appearance")
+                SettingsChoiceGrid(label: "MyDock appearance", options: MyDockInterfaceAppearance.allCases,
+                                   selection: MyDockInterfaceAppearance(rawValue: interfaceAppearance) ?? .system,
+                                   title: { $0.title },
+                                   select: { interfaceAppearance = $0.rawValue },
+                                   picture: { InterfacePicture(theme: CustomDockTheme(rawValue: $0.rawValue) ?? .system) })
                 Toggle("Launch at login", isOn: Binding(get: { login.state.registrationRequested }, set: { login.setEnabled($0) })).disabled(!login.isAvailable)
                 Text(login.state.message).font(DockDesign.caption).foregroundStyle(.secondary)
                 if login.requiresApproval { Button("Approve in Login Items…") { login.openApprovalSettings() } }
                 if login.state == .notFound || login.state == .unknown { Button("Open Login Items…") { login.openApprovalSettings() } }
                 if let error = login.errorMessage { Text(error).font(DockDesign.caption).foregroundStyle(.orange) }
             }
-            DockSettingSection(title: "Updates") {
+            SettingsCard("Updates", symbol: "arrow.down.circle", tint: MyDockSettingsPage.general.islandTint) {
                 SettingsControlRow(title: "Installed version") { Text(Product.marketingVersion).foregroundStyle(.secondary) }
                 HStack {
                     if updates.checking { ProgressView().controlSize(.small) }
