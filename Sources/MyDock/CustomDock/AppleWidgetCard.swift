@@ -59,15 +59,12 @@ struct WidgetCardPreview: View {
         case "World Clock": WorldClockDockFace(configuration: WidgetConfiguration())
         case "Reminders": RemindersDockFace(count: 3, context: "Weekend errands")
         case "Stripe", "Paddle", "Shopify": BusinessDockFace(kind: kind, title: kind, metric: "Revenue", value: "$2.4K", context: "Today")
-        case "Alarm":
-            VStack(alignment: .leading, spacing: 3) { WidgetHeader(kind: kind, title: "Alarm"); MetricText(value: "07:30", size: 18); if selected == .standard { Text("Morning").font(.system(size: 8)).foregroundStyle(.secondary) } }.padding(.horizontal, 9)
+        case "Alarm": AlarmDockFace(time: "07:30", title: "Morning")
         case "Calendar":
-            HStack(spacing: 8) {
-                VStack(spacing: 0) { HStack(spacing: 3) { WidgetIcon(kind: kind, size: 9); Text("THU").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary) }; Text("1").font(.system(size: 26, weight: .medium)) }
-                if selected == .wide { VStack(alignment: .leading, spacing: 3) { Text("Design review").font(.system(size: 10, weight: .semibold)); Text("10:30 AM").font(.system(size: 9)).foregroundStyle(.secondary) } }
-            }.padding(.horizontal, 9)
-        case "AI Limits":
-            VStack(alignment: .leading, spacing: 3) { WidgetHeader(kind: kind, title: "Claude"); MetricText(value: "72%", unit: "left", size: 19); if selected == .standard { Text("Session window").font(.system(size: 8)).foregroundStyle(.secondary) }; UsageBar(fraction: 0.72) }.padding(.horizontal, 9)
+            CalendarDockFace(date: Date(timeIntervalSince1970: 1_798_700_000), showsDate: true, showsEvent: selected == .wide,
+                             eventTitle: "Design review", eventStatus: "10:30 AM", emptyTitle: "No events", emptyDetail: "Today")
+        case "AI Limits": AILimitsDockFace(provider: "Claude", percent: "72%", fraction: 0.72, caption: "left", windowName: "Session window", near: false)
+        case "Trash": TrashDockFace(count: 3, unavailable: false)
         default: LocalWidgetDockFace(item: sampleItem)
         }
     }

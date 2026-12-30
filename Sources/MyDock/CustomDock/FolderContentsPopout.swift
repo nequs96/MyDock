@@ -31,9 +31,9 @@ struct FolderContentsPopout: View {
                     .buttonStyle(WidgetRowButtonStyle())
                     .help("Back").accessibilityLabel("Back")
                 }
-                Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
+                IslandGlyph(symbol: "folder.fill", color: .blue, size: 30)
                 Text(directoryStack.count == 1 ? (folderName ?? currentURL.lastPathComponent) : currentURL.lastPathComponent)
-                    .font(.headline).lineLimit(1)
+                    .font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
                 Spacer(minLength: 4)
                 Button {
                     NSWorkspace.shared.open(currentURL)
@@ -57,37 +57,16 @@ struct FolderContentsPopout: View {
                 emptyState(title: "Empty folder", symbol: "folder", message: "This folder has no visible items.")
             } else {
                 DockScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(listing?.entries ?? []) { entry in
-                            Button {
-                                if entry.isDirectory {
-                                    directoryStack.append(entry.url)
-                                } else {
-                                    NSWorkspace.shared.open(entry.url)
-                                }
-                            } label: {
-                                HStack(spacing: 9) {
-                                    Image(nsImage: NSWorkspace.shared.icon(forFile: entry.url.path))
-                                        .resizable().scaledToFit().frame(width: 22, height: 22)
-                                    Text(entry.name).lineLimit(1)
-                                    Spacer(minLength: 6)
-                                    if entry.isDirectory { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
-                                }
-                                .padding(.horizontal, 9).padding(.vertical, 5)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(FolderRowButtonStyle())
-                            .contextMenu {
-                                Button("Open in Finder") { NSWorkspace.shared.open(entry.url) }
-                                Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
-                            }
+                    VStack(spacing: 6) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 8) {
+                            ForEach(listing?.entries ?? []) { entry in entryTile(entry) }
                         }
                         if let summary = listing?.omittedSummary {
                             Text(summary).font(.caption).foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity).padding(.vertical, 6)
                         }
                     }
-                    .padding(8)
+                    .padding(10)
                 }
                 .scrollIndicators(.hidden)
             }
@@ -95,6 +74,35 @@ struct FolderContentsPopout: View {
         .frame(width: 330, height: 360).background(DockDesign.page).font(DockDesign.body).modifier(MyDockInterfaceStyle())
         .task(id: currentURL) { await loadEntries(at: currentURL) }
         .onExitCommand(perform: onClose)
+    }
+
+    private func entryTile(_ entry: FolderContentsEntry) -> some View {
+        Button {
+            if entry.isDirectory {
+                directoryStack.append(entry.url)
+            } else {
+                NSWorkspace.shared.open(entry.url)
+            }
+        } label: {
+            VStack(spacing: 5) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: entry.url.path))
+                    .resizable().scaledToFit().frame(width: 52, height: 52)
+                HStack(spacing: 2) {
+                    Text(entry.name).font(.system(size: 11, weight: .semibold, design: .rounded)).lineLimit(2).multilineTextAlignment(.center)
+                    if entry.isDirectory { Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.tertiary) }
+                }
+                .frame(height: 30, alignment: .top)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(FolderRowButtonStyle())
+        .help(entry.name)
+        .contextMenu {
+            Button("Open in Finder") { NSWorkspace.shared.open(entry.url) }
+            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
+        }
     }
 
     private func emptyState(title: String, symbol: String, message: String) -> some View {
@@ -134,7 +142,7 @@ private struct FolderRowButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .background(configuration.isPressed ? DockDesign.fillHover : hovered ? DockDesign.hover : Color.clear,
-                            in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous))
                 .onHover { hovered = $0 }
         }
     }

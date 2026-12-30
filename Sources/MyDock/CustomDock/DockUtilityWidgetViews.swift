@@ -23,14 +23,27 @@ struct SavedCollectionDockFace: View {
         }
     }
     var body: some View {
-        VStack(alignment: width <= 54 ? .center : .leading, spacing: 3) {
-            HStack(spacing: 5) {
-                WidgetIcon(kind: kind, size: 16)
-                MetricText(value: "\(count)", unit: width <= 54 ? "" : SavedCollectionUnit.text(kind: kind, count: count), size: 21)
-            }
-            if layout == .wide { Text(latest).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1) }
-        }.padding(.horizontal, width <= 54 ? 4 : 9).frame(width: width, height: 54)
+        face.frame(width: width, height: 54)
             .accessibilityElement(children: .ignore).accessibilityLabel("\(kind), \(count) saved items")
+    }
+    private var symbol: String { WidgetRegistry.all.first { $0.name == kind }?.symbol ?? "tray" }
+    private var tint: Color { kind == "File Shelf" ? .blue : kind == "Text Snippets" ? .purple : .teal }
+    @ViewBuilder private var face: some View {
+        if width <= 54 {
+            VStack(spacing: -1) {
+                IslandSymbol(symbol: symbol, color: tint, size: 12)
+                MetricText(value: "\(count)", size: 23)
+            }.padding(.horizontal, 3)
+        } else {
+            HStack(spacing: 8) {
+                IslandGlyph(symbol: symbol, color: tint, size: 36)
+                VStack(alignment: .leading, spacing: -1) {
+                    MetricText(value: "\(count)", unit: SavedCollectionUnit.text(kind: kind, count: count), size: 21)
+                    if layout == .wide { Text(latest).font(.system(size: 9, weight: .medium, design: .rounded)).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                if layout == .wide { Spacer(minLength: 0) }
+            }.padding(.horizontal, 8)
+        }
     }
 }
 
@@ -76,12 +89,20 @@ struct FileShelfView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             FileShelfDropSurface(store: store, item: item, profileID: profileID) {
-                WidgetEmptyState(symbol: "tray.and.arrow.down", title: "Drop files here", detail: "Or drop onto the File Shelf in your Dock.", minHeight: 76)
-                    .overlay(RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [6, 4])))
+                VStack(spacing: 8) {
+                    IslandGlyph(symbol: "tray.and.arrow.down.fill", color: .blue, size: 72)
+                    Text(entries.isEmpty ? "Drop files here" : "\(entries.count) \(SavedCollectionUnit.text(kind: "File Shelf", count: entries.count)) on the shelf")
+                        .font(.system(size: 20, weight: .bold, design: .rounded)).multilineTextAlignment(.center)
+                    Text("Or drop onto the File Shelf in your Dock.").font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 20)
+                .background(Color.blue.opacity(0.07), in: RoundedRectangle(cornerRadius: WidgetStyle.cardRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: WidgetStyle.cardRadius, style: .continuous)
+                    .strokeBorder(Color.blue.opacity(0.35), style: StrokeStyle(lineWidth: 2, dash: [8, 6])))
             }
             HStack {
-                Button("Add Files…", action: chooseFiles).disabled(entries.count >= FileShelfPolicy.capacity)
+                Button("Add Files…", action: chooseFiles).buttonStyle(DockButtonStyle(primary: true)).disabled(entries.count >= FileShelfPolicy.capacity)
                 Spacer()
                 Text("\(entries.count) / \(FileShelfPolicy.capacity)").font(.caption).foregroundStyle(.secondary)
                 if entries.count > availableURLs.count { Button("Retry") { retryUnavailable() }.help("Check again, for example after reconnecting a drive") }
@@ -89,7 +110,7 @@ struct FileShelfView: View {
             }
             if !entries.isEmpty {
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(spacing: 6) {
                         ForEach(entries) { entry in fileRow(entry) }
                     }
                 }.frame(maxHeight: 240)
@@ -115,16 +136,16 @@ struct FileShelfView: View {
         let url = entry.resolvedURL
         let exists = FileManager.default.fileExists(atPath: url.path)
         return HStack(spacing: 10) {
-            Image(systemName: exists ? "doc" : "exclamationmark.triangle").foregroundStyle(exists ? Color.secondary : .orange)
+            IslandGlyph(symbol: exists ? "doc.fill" : "exclamationmark.triangle.fill", color: exists ? .blue : .orange, size: 38)
             VStack(alignment: .leading, spacing: 3) {
-                Text(url.lastPathComponent).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(url.lastPathComponent).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1)
                 Text(exists ? url.deletingLastPathComponent().abbreviatingWithTildeInPath : "Original unavailable · moved or deleted")
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
             if !exists { Button("Locate…") { locate(entry) }.accessibilityLabel("Locate \(url.lastPathComponent)") }
             Button { copy([url]) } label: { Image(systemName: "doc.on.doc") }.buttonStyle(WidgetRowButtonStyle()).disabled(!exists).accessibilityLabel("Copy \(url.lastPathComponent)")
             Button { remove(entry.id) } label: { Image(systemName: "minus.circle") }.buttonStyle(WidgetRowButtonStyle()).accessibilityLabel("Remove \(url.lastPathComponent) from shelf")
-        }.padding(.vertical, 6)
+        }.widgetInset(padding: 9)
             .contextMenu {
                 Button("Open") {
                     guard AppRuntimeEnvironment.allowsNativeEffects else { message = utilityIsolatedActionMessage; return }
@@ -223,19 +244,22 @@ struct TextSnippetsView: View {
         VStack(alignment: .leading, spacing: 14) {
             utilityDraftNotice(kind: "snippet", retained: retainedDraft != nil, waitingToResume: waitingToResume,
                                error: drafts.errorMessage, resume: resumeDraft, discard: discardDraft, retry: { _ = drafts.flush() })
-            TextField("Snippet name (optional)", text: $title).accessibilityLabel("Snippet name").disabled(waitingToResume)
-            TextEditor(text: $text)
-                .scrollContentBackground(.hidden).frame(height: 90).padding(6).background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous)).accessibilityLabel("Snippet text")
-                .disabled(waitingToResume)
-            HStack {
-                Button("Use Clipboard") {
-                    guard AppRuntimeEnvironment.allowsNativeEffects else { message = utilityIsolatedActionMessage; return }
-                    if let value = NSPasteboard.general.string(forType: .string), !value.isEmpty { text = value; message = nil }
-                    else { message = "The clipboard has no text to save." }
-                }.disabled(waitingToResume)
-                Spacer()
-                Button(editingID == nil ? "Save Snippet" : "Save Changes", action: save)
-                    .disabled(waitingToResume || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (editingID == nil && entries.count >= 50))
+            IslandCard(title: editingID == nil ? "New snippet" : "Edit snippet", tint: .purple) {
+                TextField("Snippet name (optional)", text: $title).accessibilityLabel("Snippet name").disabled(waitingToResume)
+                TextEditor(text: $text)
+                    .scrollContentBackground(.hidden).frame(height: 90).padding(10).background(DockDesign.input, in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous)).accessibilityLabel("Snippet text")
+                    .disabled(waitingToResume)
+                HStack {
+                    Button("Use Clipboard") {
+                        guard AppRuntimeEnvironment.allowsNativeEffects else { message = utilityIsolatedActionMessage; return }
+                        if let value = NSPasteboard.general.string(forType: .string), !value.isEmpty { text = value; message = nil }
+                        else { message = "The clipboard has no text to save." }
+                    }.disabled(waitingToResume)
+                    Spacer()
+                    Button(editingID == nil ? "Save Snippet" : "Save Changes", action: save)
+                        .buttonStyle(DockButtonStyle(primary: true))
+                        .disabled(waitingToResume || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (editingID == nil && entries.count >= 50))
+                }
             }
             if !entries.isEmpty {
                 TextField("Search saved snippets", text: $savedSearch).accessibilityLabel("Search saved snippet names and text")
@@ -247,14 +271,14 @@ struct TextSnippetsView: View {
                         ForEach(visibleEntries) { entry in
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack {
-                                    Text(entry.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                                    Text(entry.title).font(.system(size: 15, weight: .bold, design: .rounded)).lineLimit(1)
                                     Spacer()
                                     Button("Copy") { message = copyUtilityText(entry.text) ? "Copied \(entry.title). Paste with ⌘V." : utilityCopyFailureMessage }
                                     Button { editingID = entry.id; title = entry.title; text = entry.text } label: { Image(systemName: "pencil") }.buttonStyle(WidgetRowButtonStyle()).accessibilityLabel("Edit \(entry.title)").disabled(hasInput || waitingToResume)
                                     Button { removeSnippet(entry) } label: { Image(systemName: "minus.circle") }.buttonStyle(WidgetRowButtonStyle()).accessibilityLabel("Remove \(entry.title)").disabled(editingID == entry.id)
                                 }
-                                Text(entry.text).font(.caption).foregroundStyle(.secondary).lineLimit(3).textSelection(.enabled)
-                            }.widgetInset(padding: 10)
+                                Text(entry.text).font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary).lineLimit(3).textSelection(.enabled)
+                            }.widgetInset(padding: 14)
                         }
                     }
                 }.frame(maxHeight: 230)
@@ -337,16 +361,18 @@ struct QuickLinksView: View {
         VStack(alignment: .leading, spacing: 14) {
             utilityDraftNotice(kind: "link", retained: retainedDraft != nil, waitingToResume: waitingToResume,
                                error: drafts.errorMessage, resume: resumeDraft, discard: discardDraft, retry: { _ = drafts.flush() })
-            TextField("Website name (optional)", text: $title).accessibilityLabel("Website name").disabled(waitingToResume)
-            TextField("https://example.com", text: $address).onSubmit(save).accessibilityLabel("Website URL").disabled(waitingToResume)
-            HStack {
-                Button("Use Clipboard") {
-                    guard AppRuntimeEnvironment.allowsNativeEffects else { message = utilityIsolatedActionMessage; return }
-                    if let value = NSPasteboard.general.string(forType: .string), DockLinkPolicy.validatedURL(value) != nil { address = value; message = nil }
-                    else { message = "Copy a complete HTTP or HTTPS link first." }
-                }.disabled(waitingToResume)
-                Spacer()
-                Button(editingID == nil ? "Save Link" : "Save Changes", action: save).disabled(waitingToResume || address.isEmpty || (editingID == nil && entries.count >= 50))
+            IslandCard(title: editingID == nil ? "New link" : "Edit link", tint: .teal) {
+                TextField("Website name (optional)", text: $title).accessibilityLabel("Website name").disabled(waitingToResume)
+                TextField("https://example.com", text: $address).onSubmit(save).accessibilityLabel("Website URL").disabled(waitingToResume)
+                HStack {
+                    Button("Use Clipboard") {
+                        guard AppRuntimeEnvironment.allowsNativeEffects else { message = utilityIsolatedActionMessage; return }
+                        if let value = NSPasteboard.general.string(forType: .string), DockLinkPolicy.validatedURL(value) != nil { address = value; message = nil }
+                        else { message = "Copy a complete HTTP or HTTPS link first." }
+                    }.disabled(waitingToResume)
+                    Spacer()
+                    Button(editingID == nil ? "Save Link" : "Save Changes", action: save).buttonStyle(DockButtonStyle(primary: true)).disabled(waitingToResume || address.isEmpty || (editingID == nil && entries.count >= 50))
+                }
             }
             UndoNotice(pending: $undoPending) { removed in
                 store.updateWidgetConfiguration(itemID: item.id, in: profileID) { removed.restore(into: &$0.quickLinks, capacity: 50) }
@@ -364,9 +390,9 @@ struct QuickLinksView: View {
                                     if !NSWorkspace.shared.open(entry.url) { message = "This link could not be opened." }
                                 } label: {
                                     HStack(spacing: 9) {
-                                        Image(systemName: "globe").foregroundStyle(.secondary)
+                                        IslandGlyph(symbol: "globe", color: .teal, size: 40)
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text(entry.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                                            Text(entry.title).font(.system(size: 14, weight: .bold, design: .rounded)).lineLimit(1)
                                             Text(entry.url.host ?? entry.url.absoluteString).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                         }
                                         Spacer()
@@ -450,10 +476,7 @@ private func utilityDraftNotice(kind: String, retained: Bool, waitingToResume: B
 }
 
 @MainActor private func collectionEmpty(_ title: String, detail: String) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-        Text(title).font(.system(size: 14, weight: .medium))
-        Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-    }.frame(maxWidth: .infinity, alignment: .leading).widgetInset(padding: 14)
+    WidgetEmptyState(symbol: "tray", title: title, detail: detail)
 }
 
 private let utilityIsolatedActionMessage = "Native file, clipboard, sharing, and screen-sampling actions are disabled in this isolated session."
@@ -492,7 +515,7 @@ struct UnitConverterView: View {
     }
     private var resultText: String { result.map { ConversionResultFormatter.text($0) } ?? "—" }
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             Picker("Convert", selection: $category) { ForEach(ConversionCategory.allCases) { Text($0.title).tag($0) } }
             TextField("Value", text: Binding(get: { input }, set: { input = String($0.prefix(100)); copied = false })).accessibilityLabel("Value to convert")
             HStack(spacing: 10) {
@@ -502,14 +525,11 @@ struct UnitConverterView: View {
                 } label: { Image(systemName: "arrow.left.arrow.right") }.accessibilityLabel("Swap conversion units")
                 Picker("To", selection: $toID) { ForEach(category.units) { Text($0.title).tag($0.id) } }.frame(maxWidth: .infinity)
             }
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(resultText).font(WidgetStyle.hero).monospacedDigit().lineLimit(2).minimumScaleFactor(0.6)
-                    Text(to.symbol).foregroundStyle(.secondary)
-                }
+            IslandCard(tint: .orange) {
+                IslandHero(value: resultText, unit: to.symbol, size: 52)
                 Text(result == nil ? "Enter a finite number to convert." : "\(input) \(from.symbol) = \(resultText) \(to.symbol)")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }.frame(maxWidth: .infinity, alignment: .leading).widgetInset(padding: 14)
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: .infinity)
+            }
             HStack {
                 Text("Rounded to 6 significant digits. " + (category == .data ? "kB / MB / GB are decimal. KiB / MiB / GiB are binary." : category == .volume ? "Gallon and cup use US measures." : "Updates as you type."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -561,8 +581,12 @@ struct DockColorPickerView: View {
                     }
                 }.disabled(sampling)
             }
-            RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous).fill(color).frame(height: 72)
-                .overlay(RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous).strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)).accessibilityLabel("Selected color \(hex)")
+            VStack(spacing: 8) {
+                Circle().fill(color).frame(width: 150, height: 150)
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)).accessibilityLabel("Selected color \(hex)")
+                Text(hex).font(WidgetStyle.numeral(28)).monospacedDigit().textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity)
             HStack {
                 TextField("#RRGGBB", text: Binding(get: { hexDraft }, set: { hexDraft = String($0.prefix(7)); message = nil })).onSubmit(applyHex).accessibilityLabel("HEX color")
                 Button("Apply to Preview", action: applyHex)
@@ -577,7 +601,7 @@ struct DockColorPickerView: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider()
             HStack {
-                Text("Saved palette").font(.system(size: 13, weight: .semibold))
+                IslandLabel("Saved palette")
                 Spacer()
                 Text("\(palette.count) / 24").font(.caption).foregroundStyle(.secondary)
                 Button("Save Color") {
@@ -589,8 +613,8 @@ struct DockColorPickerView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
                     ForEach(palette, id: \.self) { value in
                         Button { select(value) } label: {
-                            RoundedRectangle(cornerRadius: 8).fill(paletteColor(value)).frame(height: 38)
-                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.2), lineWidth: 1))
+                            Circle().fill(paletteColor(value)).frame(height: 44)
+                                .overlay(Circle().strokeBorder(Color.primary.opacity(0.2), lineWidth: 1))
                         }.buttonStyle(.plain).help(value).accessibilityLabel("Select color \(value)")
                             .accessibilityAddTraits(value.caseInsensitiveCompare(hex) == .orderedSame ? .isSelected : [])
                             .contextMenu {

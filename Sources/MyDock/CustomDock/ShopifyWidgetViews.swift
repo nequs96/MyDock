@@ -39,9 +39,9 @@ private struct ShopifyPopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "bag").foregroundStyle(shopifyColor(configuration.shopifyColor))
-                TextField("Store name", text: displayNameBinding).textFieldStyle(.plain).font(.headline)
+            HStack(spacing: 10) {
+                IslandGlyph(symbol: "bag", color: shopifyColor(configuration.shopifyColor), size: 36)
+                TextField("Store name", text: displayNameBinding).textFieldStyle(.plain).font(.system(size: 17, weight: .bold, design: .rounded))
                 Spacer(minLength: 4)
                 Button("Refresh") { Task { await refresh() } }.disabled(isRefreshing || configuration.shopifyStoreID.isEmpty)
                 if isRefreshing { ProgressView().controlSize(.small) }
@@ -58,21 +58,12 @@ private struct ShopifyPopoutView: View {
             }
 
             if let snapshot {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(ShopifyMetricFormatter.text(for: configuration.shopifyMetric, snapshot: snapshot))
-                        .font(WidgetStyle.hero.monospacedDigit())
-                    HStack(spacing: 6) {
-                        Text(configuration.shopifyMetric.title)
-                        Text("·")
-                        Text(configuration.shopifyMetric == .orders ? "orders" : snapshot.currency)
-                        Text("·")
-                        Text(snapshot.period.title)
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
+                IslandCard(tint: shopifyColor(configuration.shopifyColor)) {
+                    IslandHero(value: ShopifyMetricFormatter.text(for: configuration.shopifyMetric, snapshot: snapshot),
+                               caption: heroCaption(snapshot), size: 52)
+                    if configuration.shopifyShowsChart { metricChart(snapshot) }
                 }
-                .padding(.vertical, 2)
-                if configuration.shopifyShowsChart { metricChart(snapshot) }
-                breakdowns(snapshot)
+                IslandCard { breakdowns(snapshot) }
             }
 
             controls
@@ -119,45 +110,44 @@ private struct ShopifyPopoutView: View {
         }
     }
 
+    private func heroCaption(_ snapshot: ShopifySnapshot) -> String {
+        [configuration.shopifyMetric.title,
+         configuration.shopifyMetric == .orders ? "orders" : snapshot.currency,
+         snapshot.period.title].joined(separator: " · ")
+    }
+
     private var controls: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 7) {
-            GridRow {
-                Text("Store").foregroundStyle(.secondary)
+        IslandCard {
+            IslandControlRow(title: "Store") {
                 Picker("Store", selection: accountBinding) {
                     Text("Not connected").tag("")
                     ForEach(connectedStores) { connection in Text(connection.name).tag(connection.id) }
                 }.labelsHidden()
             }
-            GridRow {
-                Text("Metric").foregroundStyle(.secondary)
+            IslandControlRow(title: "Metric") {
                 Picker("Metric", selection: metricBinding) {
                     ForEach(ShopifyMetric.allCases) { Text($0.title).tag($0) }
                 }.labelsHidden()
             }
-            GridRow {
-                Text("Period").foregroundStyle(.secondary)
+            IslandControlRow(title: "Period") {
                 Picker("Period", selection: periodBinding) {
                     ForEach(ShopifyPeriod.allCases) { Text($0.title).tag($0) }
                 }.labelsHidden()
             }
-            GridRow {
-                Text("Color").foregroundStyle(.secondary)
+            IslandControlRow(title: "Color") {
                 Picker("Color", selection: colorBinding) {
                     ForEach(DockProfileColor.allCases) { Text($0.title).tag($0.rawValue) }
                 }.labelsHidden()
             }
-            GridRow {
-                Text("Chart").foregroundStyle(.secondary)
+            IslandControlRow(title: "Chart") {
                 Toggle("Show chart", isOn: chartBinding).toggleStyle(.checkbox)
             }
         }
-        .font(.caption)
     }
 
     private var connectionControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Divider()
-            Text("Connect a Shopify store").font(.caption.weight(.semibold))
+            IslandLabel("Connect a Shopify store")
             HStack(spacing: 7) {
                 TextField("Store name", text: accountNameBinding).textFieldStyle(DockTextFieldStyle())
                     .disabled(isConnecting)
@@ -168,7 +158,7 @@ private struct ShopifyPopoutView: View {
             TextField("your-store.myshopify.com", text: domainBinding).textFieldStyle(DockTextFieldStyle()).disabled(isConnecting)
             TextField("App Client ID", text: clientIDBinding).textFieldStyle(DockTextFieldStyle()).disabled(isConnecting)
             SecureField("App Client Secret", text: clientSecretBinding).textFieldStyle(DockTextFieldStyle()).disabled(isConnecting)
-            HStack {
+            IslandActionRow {
                 Button {
                     Task { await connect() }
                 } label: {
@@ -232,7 +222,7 @@ private struct ShopifyPopoutView: View {
         }
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated).day()) } }
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) }
-        .frame(height: 82)
+        .frame(height: 110)
         .accessibilityLabel("\(configuration.shopifyMetric.title) by store-local day")
     }
 

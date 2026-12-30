@@ -39,10 +39,10 @@ private struct PaddlePopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "creditcard").foregroundStyle(color(for: configuration.paddleColor))
+            HStack(spacing: 10) {
+                IslandGlyph(symbol: "creditcard", color: color(for: configuration.paddleColor), size: 36)
                 TextField("Account name", text: accountNameBinding)
-                    .textFieldStyle(.plain).font(.headline)
+                    .textFieldStyle(.plain).font(.system(size: 17, weight: .bold, design: .rounded))
                 Spacer(minLength: 4)
                 Button("Refresh") { Task { await refresh() } }.disabled(isRefreshing || configuration.paddleAccountID.isEmpty)
                 if isRefreshing { ProgressView().controlSize(.small) }
@@ -59,20 +59,11 @@ private struct PaddlePopoutView: View {
             }
 
             if let snapshot {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(PaddleMetricFormatter.text(for: configuration.paddleMetric, snapshot: snapshot))
-                        .font(WidgetStyle.hero.monospacedDigit())
-                    HStack(spacing: 6) {
-                        Text(configuration.paddleMetric.title)
-                        Text("·")
-                        Text(configuration.paddleMetric == .activeSubscribers ? "customers" : snapshot.currency)
-                        Text("·")
-                        Text(snapshot.period.title)
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
+                IslandCard(tint: color(for: configuration.paddleColor)) {
+                    IslandHero(value: PaddleMetricFormatter.text(for: configuration.paddleMetric, snapshot: snapshot),
+                               caption: heroCaption(snapshot), size: 52)
+                    if configuration.paddleShowsChart { metricChart(snapshot) }
                 }
-                .padding(.vertical, 2)
-                if configuration.paddleShowsChart { metricChart(snapshot) }
             }
 
             controls
@@ -119,45 +110,44 @@ private struct PaddlePopoutView: View {
         }
     }
 
+    private func heroCaption(_ snapshot: PaddleSnapshot) -> String {
+        [configuration.paddleMetric.title,
+         configuration.paddleMetric == .activeSubscribers ? "customers" : snapshot.currency,
+         snapshot.period.title].joined(separator: " · ")
+    }
+
     private var controls: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 7) {
-            GridRow {
-                Text("Account").foregroundStyle(.secondary)
+        IslandCard {
+            IslandControlRow(title: "Account") {
                 Picker("Account", selection: accountBinding) {
                     Text("Not connected").tag("")
                     ForEach(connections) { account in Text(account.name).tag(account.id) }
                 }.labelsHidden()
             }
-            GridRow {
-                Text("Metric").foregroundStyle(.secondary)
+            IslandControlRow(title: "Metric") {
                 Picker("Metric", selection: metricBinding) {
                     ForEach(PaddleMetric.allCases) { Text($0.title).tag($0) }
                 }.labelsHidden()
             }
-            GridRow {
-                Text("Period").foregroundStyle(.secondary)
+            IslandControlRow(title: "Period") {
                 Picker("Period", selection: periodBinding) {
                     ForEach(PaddlePeriod.allCases) { Text($0.title).tag($0) }
                 }.labelsHidden()
             }
-            GridRow {
-                Text("Color").foregroundStyle(.secondary)
+            IslandControlRow(title: "Color") {
                 Picker("Color", selection: colorBinding) {
                     ForEach(DockProfileColor.allCases) { Text($0.title).tag($0.rawValue) }
                 }.labelsHidden()
             }
-            GridRow {
-                Text("Chart").foregroundStyle(.secondary)
+            IslandControlRow(title: "Chart") {
                 Toggle("Show chart", isOn: chartBinding).toggleStyle(.checkbox)
             }
         }
-        .font(.caption)
     }
 
     private var connectionControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Divider()
-            Text("Connect a Paddle Billing account").font(.caption.weight(.semibold))
+            IslandLabel("Connect a Paddle Billing account")
             HStack(spacing: 7) {
                 TextField("Account name", text: connectionAccountNameBinding).textFieldStyle(DockTextFieldStyle())
                     .disabled(isConnecting)
@@ -167,7 +157,7 @@ private struct PaddlePopoutView: View {
             }
             SecureField("Paddle Billing API key", text: apiKeyBinding).textFieldStyle(DockTextFieldStyle())
                 .disabled(isConnecting)
-            HStack {
+            IslandActionRow {
                 Button {
                     Task { await connect() }
                 } label: {
@@ -218,7 +208,7 @@ private struct PaddlePopoutView: View {
         }
         .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated).day()) } }
         .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) }
-        .frame(height: 82)
+        .frame(height: 110)
         .accessibilityLabel("\(configuration.paddleMetric.title) by UTC day")
     }
 

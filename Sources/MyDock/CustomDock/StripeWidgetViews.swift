@@ -39,10 +39,10 @@ private struct StripePopoutView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
-            HStack(spacing: 8) {
-                Image(systemName: "creditcard").foregroundStyle(color(for: configuration.stripeColor))
+            HStack(spacing: 10) {
+                IslandGlyph(symbol: "creditcard", color: color(for: configuration.stripeColor), size: 36)
                 TextField("Account name", text: displayNameBinding)
-                    .textFieldStyle(.plain).font(.headline)
+                    .textFieldStyle(.plain).font(.system(size: 17, weight: .bold, design: .rounded))
                 Spacer(minLength: 4)
                 Button("Refresh") { Task { await refresh() } }
                     .disabled(isRefreshing)
@@ -63,24 +63,15 @@ private struct StripePopoutView: View {
             }
 
             if let currencyMetrics {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(StripeMetricFormatter.text(for: configuration.stripeMetric, values: currencyMetrics))
-                        .font(WidgetStyle.hero.monospacedDigit())
-                    HStack(spacing: 6) {
-                        Text(configuration.stripeMetric.title)
-                        Text("·")
-                        Text(configuration.stripeCurrency)
-                        if [.revenue, .netAfterFees].contains(configuration.stripeMetric) {
-                            Text("·")
-                            Text((snapshot?.period ?? configuration.stripePeriod).title)
-                        }
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
+                IslandCard(tint: color(for: configuration.stripeColor)) {
+                    IslandHero(value: StripeMetricFormatter.text(for: configuration.stripeMetric, values: currencyMetrics),
+                               caption: heroCaption, size: 52)
                 }
-                .padding(.vertical, 3)
             } else if snapshot != nil {
-                Text("No \(configuration.stripeCurrency) data is available. Choose a currency reported by this account in the Currency menu.")
-                    .font(.caption).foregroundStyle(.secondary)
+                IslandCard {
+                    Text("No \(configuration.stripeCurrency) data is available. Choose a currency reported by this account in the Currency menu.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
 
             controls
@@ -136,41 +127,44 @@ private struct StripePopoutView: View {
         }
     }
 
+    private var heroCaption: String {
+        var parts = [configuration.stripeMetric.title, configuration.stripeCurrency]
+        if [.revenue, .netAfterFees].contains(configuration.stripeMetric) {
+            parts.append((snapshot?.period ?? configuration.stripePeriod).title)
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private var controls: some View {
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 7) {
-            GridRow {
-                Text("Metric").foregroundStyle(.secondary)
+        IslandCard {
+            IslandControlRow(title: "Metric") {
                 Picker("Metric", selection: metricBinding) {
                     ForEach(StripeMetric.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
             }
-            GridRow {
-                Text("Account").foregroundStyle(.secondary)
+            IslandControlRow(title: "Account") {
                 Picker("Account", selection: accountBinding) {
                     Text("Not connected").tag("")
                     ForEach(connections) { account in Text(account.name).tag(account.id) }
                 }
                 .labelsHidden()
             }
-            GridRow {
-                Text("Currency").foregroundStyle(.secondary)
+            IslandControlRow(title: "Currency") {
                 Picker("Currency", selection: currencyBinding) {
                     ForEach(currencyOptions, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
                 .disabled(currencyOptions.isEmpty)
             }
-            GridRow {
-                Text("Period").foregroundStyle(.secondary)
+            IslandControlRow(title: "Period") {
                 Picker("Period", selection: periodBinding) {
                     ForEach(StripePeriod.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
                 .disabled([.revenue, .netAfterFees].contains(configuration.stripeMetric) == false)
             }
-            GridRow {
-                Text("Color").foregroundStyle(.secondary)
+            IslandControlRow(title: "Color") {
                 Picker("Color", selection: colorBinding) {
                     ForEach(DockProfileColor.allCases) { color in
                         Text(color.title).tag(color.rawValue)
@@ -179,13 +173,11 @@ private struct StripePopoutView: View {
                 .labelsHidden()
             }
         }
-        .font(.caption)
     }
 
     private var connectionControls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Divider()
-            Text("Connect a Stripe account").font(.caption.weight(.semibold))
+            IslandLabel("Connect a Stripe account")
             HStack(spacing: 7) {
                 TextField("Account name", text: connectionNameBinding)
                     .textFieldStyle(DockTextFieldStyle())
@@ -200,7 +192,7 @@ private struct StripePopoutView: View {
             SecureField("Restricted key (rk_live_… or rk_test_…)", text: restrictedKeyBinding)
                 .textFieldStyle(DockTextFieldStyle())
                 .disabled(isConnecting)
-            HStack {
+            IslandActionRow {
                 Button {
                     Task { await connect() }
                 } label: {
@@ -213,10 +205,9 @@ private struct StripePopoutView: View {
                 }
                 Button("Clear Draft") { setupDrafts.clearDrafts(for: item.id) }
                     .disabled(isConnecting || setupDraft.isPristine)
-                Spacer()
-                if let url = URL(string: "https://docs.stripe.com/keys#limit-access") {
-                    Link("Key permissions", destination: url)
-                }
+            }
+            if let url = URL(string: "https://docs.stripe.com/keys#limit-access") {
+                Link("Key permissions", destination: url).font(.caption)
             }
             Text("Grant read-only Account, Balance, Balance Transactions, and Subscriptions access. MyDock never requests write access.")
                 .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

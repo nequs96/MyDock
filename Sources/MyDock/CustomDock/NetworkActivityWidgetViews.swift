@@ -126,10 +126,8 @@ private struct NetworkActivityPopoutWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                rateCard(title: "Download", value: aggregate(\.receivedBytesPerSecond), history: monitor.downloadHistory, color: .primary, symbol: "arrow.down")
-                rateCard(title: "Upload", value: aggregate(\.sentBytesPerSecond), history: monitor.uploadHistory, color: .secondary, symbol: "arrow.up")
-            }
+            rateCard(title: "Download", value: aggregate(\.receivedBytesPerSecond), history: monitor.downloadHistory, color: .blue, symbol: "arrow.down")
+            rateCard(title: "Upload", value: aggregate(\.sentBytesPerSecond), history: monitor.uploadHistory, color: .green, symbol: "arrow.up")
             HStack {
                 if let updatedAt = monitor.updatedAt {
                     Text("Sampled \(updatedAt.formatted(date: .omitted, time: .shortened)) · 4-second interval while visible")
@@ -138,8 +136,7 @@ private struct NetworkActivityPopoutWidgetView: View {
                 Spacer()
                 Button("Refresh") { monitor.refreshNow() }
             }
-            Divider()
-            Text("Interfaces").font(DockDesign.sectionTitle)
+            IslandLabel("Interfaces")
             if monitor.interfaces.isEmpty {
                 WidgetEmptyState(symbol: "network.slash", title: "No active network interfaces", minHeight: 70)
             } else {
@@ -159,13 +156,17 @@ private struct NetworkActivityPopoutWidgetView: View {
     }
 
     private func rateCard(title: String, value: String, history: [Double], color: Color, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(WidgetStyle.value.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
-            NetworkRateSparkline(values: history, color: color).frame(height: 26).accessibilityHidden(true)
+        IslandCard(tint: color) {
+            HStack(spacing: 12) {
+                IslandGlyph(symbol: symbol, color: color, size: 44)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(value).font(WidgetStyle.numeral(34)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                    Text(title).font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            IslandColumns(values: history, color: color, count: 30).frame(height: 36)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .widgetInset()
         .accessibilityElement(children: .combine)
     }
 
@@ -191,28 +192,6 @@ private struct NetworkActivityPopoutWidgetView: View {
         let values = monitor.interfaces.compactMap { $0[keyPath: keyPath] }
         guard values.count == monitor.interfaces.count else { return monitor.hasCompletedRateSample ? "Unavailable" : "Warming up" }
         return rateText(values.reduce(0, +))
-    }
-}
-
-private struct NetworkRateSparkline: View {
-    var values: [Double]
-    var color: Color
-
-    var body: some View {
-        GeometryReader { geometry in
-            Path { path in
-                guard values.count > 1, geometry.size.width > 0, geometry.size.height > 0 else { return }
-                let maximum = max(values.max() ?? 1, 1)
-                for (index, value) in values.enumerated() {
-                    let x = geometry.size.width * CGFloat(index) / CGFloat(values.count - 1)
-                    let y = geometry.size.height * (1 - CGFloat(value / maximum))
-                    let point = CGPoint(x: x, y: y)
-                    if index == 0 { path.move(to: point) }
-                    else { path.addLine(to: point) }
-                }
-            }
-            .stroke(color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
-        }
     }
 }
 

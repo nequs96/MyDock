@@ -18,16 +18,14 @@ private struct AlarmCompactWidgetView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            VStack(alignment: width <= 54 ? .center : .leading, spacing: 3) {
-                if width <= 54 { WidgetIcon(kind: "Alarm", size: 14) }
-                else { WidgetHeader(kind: "Alarm", title: "Alarm") }
-                if let next = nextAlarm(from: alarms, now: context.date) {
-                    MetricText(value: next.date.formatted(date: .omitted, time: .shortened), size: width <= 54 ? 12 : 18)
-                    if width >= 100 { Text(next.alarm.title).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
-                } else { Text("No alarm").font(.system(size: width <= 54 ? 9 : 12)).lineLimit(1) }
-            }.padding(.horizontal, width <= 54 ? 4 : 9).frame(width: width, height: 54)
+            face(at: context.date).frame(width: width, height: 54)
         }
         .help("Alarm")
+    }
+
+    private func face(at date: Date) -> AlarmDockFace {
+        let next = nextAlarm(from: alarms, now: date)
+        return AlarmDockFace(time: next?.date.formatted(date: .omitted, time: .shortened), title: next?.alarm.title ?? "No alarm")
     }
 
     private func nextAlarm(from alarms: [DockAlarm], now: Date) -> (alarm: DockAlarm, date: Date)? {
@@ -54,43 +52,11 @@ private struct AlarmPopoutWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(editingAlarmID == nil ? "Local alarms" : "Edit alarm").font(DockDesign.sectionTitle)
+            nextHero
+            IslandLabel(editingAlarmID == nil ? "Local alarms" : "Edit alarm")
             Text("Times follow this Mac’s current time zone. Once means the next occurrence of this time. Next time is calculated; notification delivery depends on macOS settings.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                DatePicker("Time", selection: $alarmTime, displayedComponents: .hourAndMinute)
-                    .labelsHidden().disabled(isScheduling)
-                TextField("Alarm name", text: $alarmTitle).disabled(isScheduling).textFieldStyle(DockTextFieldStyle())
-            }
-            HStack(spacing: 5) {
-                Text("Repeat").font(.caption).foregroundStyle(.secondary)
-                ForEach(Array(Calendar.current.shortWeekdaySymbols.enumerated()), id: \.offset) { index, symbol in
-                    let weekday = index + 1
-                    Button(symbol.prefix(1)) {
-                        if repeatWeekdays.contains(weekday) { repeatWeekdays.remove(weekday) }
-                        else { repeatWeekdays.insert(weekday) }
-                    }
-                    .buttonStyle(.plain).disabled(isScheduling)
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 23, height: 23)
-                    .background(repeatWeekdays.contains(weekday) ? DockDesign.selection : DockDesign.fill, in: Circle())
-                    .accessibilityLabel("Repeat on \(symbol)")
-                    .accessibilityAddTraits(repeatWeekdays.contains(weekday) ? .isSelected : [])
-                }
-                if !repeatWeekdays.isEmpty {
-                    Button("Once") { repeatWeekdays.removeAll() }.font(.caption).buttonStyle(.plain)
-                }
-                Spacer(minLength: 0)
-            }
-            HStack {
-                if editingAlarmID != nil {
-                    Button("Cancel Editing") { clearEditor() }.disabled(isScheduling)
-                }
-                Spacer()
-                Button(editingAlarmID == nil ? "Add Alarm" : "Save Changes", action: saveAlarm)
-                    .buttonStyle(DockButtonStyle(primary: true)).disabled(isScheduling)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
+            editorCard
             if let operationMessage {
                 Text(operationMessage).font(.caption).foregroundStyle(.secondary)
             }
@@ -109,11 +75,61 @@ private struct AlarmPopoutWidgetView: View {
         .frame(width: 390).frame(minHeight: 180, alignment: .topLeading)
     }
 
+    private var nextHero: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let dates = alarms.filter(\.isEnabled).compactMap { AlarmSchedule.nextFireDate(hour: $0.hour, minute: $0.minute, repeatWeekdays: $0.repeatWeekdays, now: context.date) }
+            IslandCard(tint: .orange) {
+                IslandHero(value: dates.min()?.formatted(date: .omitted, time: .shortened) ?? "No alarm",
+                           caption: dates.min() == nil ? "All alarms are off" : "Next alarm", size: 52)
+            }
+        }
+    }
+
+    private var editorCard: some View {
+        IslandCard {
+            DatePicker("Time", selection: $alarmTime, displayedComponents: .hourAndMinute)
+                .labelsHidden().disabled(isScheduling).datePickerStyle(.stepperField)
+                .font(WidgetStyle.numeral(28)).frame(maxWidth: .infinity)
+            TextField("Alarm name", text: $alarmTitle).disabled(isScheduling).textFieldStyle(DockTextFieldStyle())
+            weekdayRow
+            IslandActionRow {
+                if editingAlarmID != nil {
+                    Button("Cancel Editing") { clearEditor() }.disabled(isScheduling)
+                }
+                Button(editingAlarmID == nil ? "Add Alarm" : "Save Changes", action: saveAlarm)
+                    .buttonStyle(IslandButtonStyle(primary: true)).disabled(isScheduling)
+            }
+        }
+    }
+
+    private var weekdayRow: some View {
+        HStack(spacing: 5) {
+            ForEach(Array(Calendar.current.shortWeekdaySymbols.enumerated()), id: \.offset) { index, symbol in
+                let weekday = index + 1
+                Button(String(symbol.prefix(1))) {
+                    if repeatWeekdays.contains(weekday) { repeatWeekdays.remove(weekday) }
+                    else { repeatWeekdays.insert(weekday) }
+                }
+                .buttonStyle(.plain).disabled(isScheduling)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .frame(width: 34, height: 34)
+                .background(repeatWeekdays.contains(weekday) ? Color.orange.opacity(0.35) : DockDesign.fill, in: Circle())
+                .accessibilityLabel("Repeat on \(symbol)")
+                .accessibilityAddTraits(repeatWeekdays.contains(weekday) ? .isSelected : [])
+            }
+            if !repeatWeekdays.isEmpty {
+                Button("Once") { repeatWeekdays.removeAll() }.font(.caption).buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     @ViewBuilder private func alarmRow(_ alarm: DockAlarm) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(clockText(hour: alarm.hour, minute: alarm.minute))
-                    .font(WidgetStyle.value.monospacedDigit())
+                    .font(WidgetStyle.numeral(32).monospacedDigit())
+                    .foregroundStyle(alarm.isEnabled ? Color.primary : .secondary)
                 Text(alarm.title + (alarm.repeatWeekdays.isEmpty ? " · Once" : " · " + weekdaySummary(alarm.repeatWeekdays)))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -132,7 +148,7 @@ private struct AlarmPopoutWidgetView: View {
             Button(role: .destructive) { removeAlarm(alarm) } label: { Image(systemName: "trash") }
                 .buttonStyle(WidgetRowButtonStyle()).help("Remove alarm").accessibilityLabel("Remove \(alarm.title)").disabled(isScheduling || busyAlarmIDs.contains(alarm.id))
         }
-        .widgetInset(padding: 10)
+        .widgetInset(padding: 14)
     }
 
     private func clockText(hour: Int, minute: Int) -> String {

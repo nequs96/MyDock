@@ -39,33 +39,8 @@ private struct CalendarCompactWidgetView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            (contentWidth > 54 ? AnyLayout(HStackLayout(spacing: 9)) : AnyLayout(VStackLayout(spacing: 1))) {
-                if configuration.calendarLayout != .nextEvent || dockLayout == .compact {
-                    VStack(spacing: 1) {
-                        HStack(spacing: 3) {
-                            WidgetIcon(kind: "Calendar", size: 9)
-                            Text(context.date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
-                                .font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary)
-                        }
-                        Text(context.date.formatted(.dateTime.day()))
-                            .font(.system(size: contentWidth > 54 || configuration.calendarLayout == .date ? 26 : 18, weight: .medium)).monospacedDigit()
-                    }
-                }
-                if configuration.calendarLayout != .date && dockLayout == .wide {
-                    VStack(alignment: contentWidth > 54 ? .leading : .center, spacing: 3) {
-                        if let next = CalendarEventOrdering.compactEvent(from: events, now: context.date) {
-                            Text(next.title).font(.system(size: 9, weight: .semibold)).lineLimit(1)
-                            Text(WidgetTimingPresentation.eventStatus(next, now: context.date)).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1)
-                        } else {
-                            Text(errorMessage != nil ? "Unavailable" : accessAvailable ? "No events" : "Calendar")
-                                .font(.system(size: 9, weight: .medium)).lineLimit(1)
-                            if contentWidth > 54 { Text(accessAvailable ? "Today" : "Choose calendars").font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, contentWidth > 54 ? 9 : 1)
-            .frame(width: contentWidth, height: 54)
+            face(at: context.date)
+                .frame(width: contentWidth, height: 54)
         }
         .task(id: configuration) {
             await refreshIfAuthorized()
@@ -84,6 +59,17 @@ private struct CalendarCompactWidgetView: View {
             Task { await refreshIfAuthorized() }
         }
         .help(errorMessage ?? "Calendar")
+    }
+
+    private func face(at date: Date) -> CalendarDockFace {
+        let showsDate = configuration.calendarLayout != .nextEvent || dockLayout == .compact
+        let showsEvent = configuration.calendarLayout != .date && dockLayout == .wide
+        let next = CalendarEventOrdering.compactEvent(from: events, now: date)
+        return CalendarDockFace(date: date, showsDate: showsDate, showsEvent: showsEvent,
+                                eventTitle: next?.title,
+                                eventStatus: next.map { WidgetTimingPresentation.eventStatus($0, now: date) },
+                                emptyTitle: errorMessage != nil ? "Unavailable" : accessAvailable ? "No events" : "Calendar",
+                                emptyDetail: accessAvailable ? "Today" : "Choose calendars")
     }
 
     private func refreshIfAuthorized() async {
@@ -204,14 +190,7 @@ private struct CalendarPopoutWidgetView: View {
 
             if configuration.calendarLayout == .date {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
-                    HStack(spacing: 12) {
-                        Text(context.date.formatted(.dateTime.day())).font(.system(size: 44, weight: .medium, design: .rounded))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(context.date.formatted(.dateTime.weekday(.wide))).font(.title3.weight(.semibold))
-                            Text(context.date.formatted(.dateTime.month(.wide).year())).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    dateHero(context.date)
                 }
             } else if isLoading {
                 ProgressView("Loading calendar…").frame(maxWidth: .infinity, minHeight: 90)
@@ -222,10 +201,7 @@ private struct CalendarPopoutWidgetView: View {
             } else {
                 if configuration.calendarLayout == .dateAndNextEvent || configuration.calendarLayout == .agenda {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
-                        HStack(spacing: 8) {
-                            Image(systemName: "calendar").foregroundStyle(.secondary).accessibilityHidden(true)
-                            Text(context.date.formatted(date: .complete, time: .omitted)).font(.caption).foregroundStyle(.secondary)
-                        }
+                        dateHero(context.date)
                     }
                 }
                 TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -267,23 +243,37 @@ private struct CalendarPopoutWidgetView: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in reload() }
     }
 
+    private func dateHero(_ date: Date) -> some View {
+        IslandCard(tint: .red) {
+            VStack(spacing: -4) {
+                Text(date.formatted(.dateTime.weekday(.wide))).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(.red)
+                Text(date.formatted(.dateTime.day())).font(WidgetStyle.numeral(76)).monospacedDigit()
+                Text(date.formatted(.dateTime.month(.wide).year())).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     @ViewBuilder private func eventRow(_ event: CalendarEventSnapshot) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 12) {
+            Capsule().fill(Color.red.opacity(0.85)).frame(width: 5).padding(.vertical, 2)
             VStack(alignment: .leading, spacing: 2) {
-                Text(event.title).font(.callout.weight(.medium)).lineLimit(2)
+                Text(event.title).font(.system(size: 15, weight: .bold, design: .rounded)).lineLimit(2)
                 Text(event.startDate.formatted(date: .abbreviated, time: event.isAllDay ? .omitted : .shortened) + " · " + event.calendarTitle)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(WidgetTimingPresentation.eventStatus(event, now: context.date))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption.weight(.semibold)).foregroundStyle(.red)
                 }
             }
             Spacer(minLength: 4)
             if let url = event.meetingURL {
-                Button("Join") { NSWorkspace.shared.open(url) }.buttonStyle(DockButtonStyle())
+                Button("Join") { NSWorkspace.shared.open(url) }.buttonStyle(DockButtonStyle(primary: true))
             }
         }
-        .widgetInset(padding: 10)
+        .fixedSize(horizontal: false, vertical: true)
+        .widgetInset(padding: 12)
     }
 
     private var selectedCalendarLabel: String {
@@ -505,16 +495,14 @@ private struct RemindersPopoutWidgetView: View {
             } else if let errorMessage {
                 WidgetEmptyState(symbol: "checklist", title: errorMessage, detail: "You can change access in System Settings.")
             } else if configuration.remindersLayout == .count {
-                VStack(spacing: 4) {
-                    Text("\(reminders.count)").font(.system(size: 44, weight: .medium, design: .rounded))
-                    Text(reminders.count == 1 ? "incomplete reminder" : "incomplete reminders").font(.callout).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 105)
-                .accessibilityElement(children: .combine)
+                countRing
             } else if reminders.isEmpty {
                 WidgetEmptyState(symbol: "checkmark.circle", title: "No incomplete reminders", detail: "Add a reminder here or in the Reminders app.")
             } else {
                 let shown = configuration.remindersLayout == .nextReminder ? Array(reminders.prefix(1)) : reminders
+                if configuration.remindersLayout != .nextReminder {
+                    IslandHero(value: "\(reminders.count)", caption: "to do", size: 48)
+                }
                 DockScrollView {
                     LazyVStack(spacing: 5) {
                         ForEach(shown) { reminder in reminderRow(reminder) }
@@ -559,13 +547,21 @@ private struct RemindersPopoutWidgetView: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in reload() }
     }
 
+    private var countRing: some View {
+        IslandRingHero(fraction: 1, color: .orange, size: 180) {
+            Text("\(reminders.count)").font(WidgetStyle.numeral(64)).monospacedDigit()
+            Text(reminders.count == 1 ? "incomplete reminder" : "incomplete reminders").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder private func reminderRow(_ reminder: ReminderSnapshot) -> some View {
         HStack(spacing: 8) {
-            Button { complete(reminder) } label: { Image(systemName: "circle") }
+            Button { complete(reminder) } label: { Image(systemName: "circle").font(.system(size: 20, weight: .semibold)).foregroundStyle(.orange) }
                 .buttonStyle(WidgetRowButtonStyle()).help("Mark complete").disabled(isChangingCompletion)
                 .accessibilityLabel("Complete \(reminder.title)")
             VStack(alignment: .leading, spacing: 2) {
-                Text(reminder.title).lineLimit(2)
+                Text(reminder.title).font(.system(size: 14, weight: .semibold, design: .rounded)).lineLimit(2)
                 if let dueDate = reminder.dueDate {
                     Text(dueDate.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                 }
@@ -573,7 +569,7 @@ private struct RemindersPopoutWidgetView: View {
             Spacer()
             Text(reminder.calendarTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
-        .widgetInset(padding: 8)
+        .widgetInset(padding: 10)
     }
 
     private func updateList(_ listID: String) {
