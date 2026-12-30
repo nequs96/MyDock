@@ -6,7 +6,7 @@ import AppKit
 struct DockLayoutPreview: View {
     @ObservedObject var store: ProfileStore
     var profile: DockProfile
-    var maximumSideLength: CGFloat = 240
+    var maximumSideLength: CGFloat = 460
     var usesLiveData = false
     @State private var applications: [DockItem] = []
     @ObservedObject private var windows = WindowAccessibilityMonitor.shared

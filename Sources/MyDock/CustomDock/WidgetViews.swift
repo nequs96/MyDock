@@ -87,6 +87,7 @@ struct WidgetCompactView: View {
                     .environment(\.dockWidgetContentWidth, width)
                     .environment(\.widgetLayout, settings.customDockPosition == .bottom ? layout : WidgetPresentationCatalog.options(for: kind).first?.layout == .icon ? .icon : .compact)
                     .environment(\.widgetIconAppearance, configuration.iconAppearance)
+                    .environment(\.dockFlatWidgets, settings.customDockStyle.islands)
             }
         }.overlay(alignment: .topTrailing) {
             if !sampleMode { WidgetFreshnessIndicator(coordinator: store.widgetData, item: currentItem) }

@@ -68,7 +68,16 @@ struct PositionedDockRenderEntry: Identifiable {
     var id: String { entry.id }
 }
 
+/// A run of neighbouring entries. Surfaced segments are drawn as their own island;
+/// boundaries and spacers stay bare and form the gaps between them.
+struct DockSegment: Identifiable {
+    var entries: [PositionedDockRenderEntry]
+    var isSurfaced: Bool
+    var id: String { "segment-" + (entries.first?.visualID ?? "") }
+}
+
 struct DockRenderModel {
+    static let islandGap: CGFloat = 8
     var entries: [DockRenderEntry]
     static var systemTrash: DockItem {
         var item = DockItem.widget("Trash")
@@ -101,36 +110,85 @@ struct DockRenderModel {
         }
     }
 
-    func contentLength(settings: AppSettings, scale: CGFloat) -> CGFloat {
-        DockSurfaceMetrics.length(entries.map { $0.length(settings: settings, scale: scale) },
-                                  spacing: CGFloat(settings.customDockItemSpacing), scale: scale)
+    private enum Group { case apps, clock, widgets, running, windows, bare }
+
+    /// Entry indices per island. Without islands the whole Dock is one bare segment.
+    private func segmentIndices(islands: Bool) -> [(indices: [Int], surfaced: Bool)] {
+        guard islands else { return entries.isEmpty ? [] : [(Array(entries.indices), false)] }
+        var result: [(indices: [Int], surfaced: Bool)] = []
+        var current: Group?
+        for (index, entry) in entries.enumerated() {
+            let group: Group
+            switch entry {
+            case .item(let item, let pinned):
+                if item.type == .spacer { group = .bare }
+                else if item.type == .widget { group = item.widgetKind == "Clock" ? .clock : .widgets }
+                else { group = pinned ? .apps : .running }
+            case .window: group = .windows
+            case .boundary: group = .bare
+            // The resize grip closes the pinned island instead of floating alone.
+            case .insertion: group = current.flatMap { $0 == .bare ? nil : $0 } ?? .apps
+            }
+            if group != .bare, group == current, let last = result.indices.last {
+                result[last].indices.append(index)
+            } else {
+                result.append(([index], group != .bare))
+            }
+            current = group
+        }
+        return result
     }
 
-    func positionedEntries(settings: AppSettings, scale: CGFloat) -> [PositionedDockRenderEntry] {
-        var position: CGFloat = 1
+    /// Segments with each entry's center, measured exactly as the view lays them out.
+    private func layout(settings: AppSettings, scale: CGFloat) -> (segments: [DockSegment], total: CGFloat) {
+        let islands = settings.customDockStyle.islands
+        let spacing = CGFloat(settings.customDockItemSpacing) * scale
+        let inset = DockSurfaceMetrics.padding(settings: settings, scale: scale)
         let tiles = DockVisualIdentity.items(entries.compactMap { entry in
             if case .item(let item, _) = entry { return item }
             return nil
         })
         let visualIDs = Dictionary(uniqueKeysWithValues: tiles.map { ($0.item.id, $0.id) })
-        return entries.map { entry in
-            let length = entry.length(settings: settings, scale: scale)
-            defer { position += length + CGFloat(settings.customDockItemSpacing) * scale }
-            let visualID: String
-            if case .item(let item, _) = entry { visualID = visualIDs[item.id] ?? entry.id }
-            else { visualID = entry.id }
-            return PositionedDockRenderEntry(entry: entry, center: position + length / 2, visualID: visualID)
+        var position: CGFloat = 1
+        var segments: [DockSegment] = []
+        for (number, segment) in segmentIndices(islands: islands).enumerated() {
+            if number > 0 { position += Self.islandGap * scale }
+            if segment.surfaced { position += inset }
+            var positioned: [PositionedDockRenderEntry] = []
+            for (offset, index) in segment.indices.enumerated() {
+                let entry = entries[index]
+                if offset > 0 { position += spacing }
+                let length = entry.length(settings: settings, scale: scale)
+                let visualID: String
+                if case .item(let item, _) = entry { visualID = visualIDs[item.id] ?? entry.id }
+                else { visualID = entry.id }
+                positioned.append(PositionedDockRenderEntry(entry: entry, center: position + length / 2, visualID: visualID))
+                position += length
+            }
+            if segment.surfaced { position += inset }
+            segments.append(DockSegment(entries: positioned, isSurfaced: segment.surfaced))
         }
+        return (segments, position + 1)
+    }
+
+    /// Length of the tiles without the outer padding. Islands carry their own padding,
+    /// so the outer padding the panel adds is taken off again.
+    func contentLength(settings: AppSettings, scale: CGFloat) -> CGFloat {
+        let total = layout(settings: settings, scale: scale).total
+        guard settings.customDockStyle.islands else { return total }
+        return total - 2 * DockSurfaceMetrics.padding(settings: settings, scale: scale)
+    }
+
+    func segments(settings: AppSettings, scale: CGFloat) -> [DockSegment] {
+        layout(settings: settings, scale: scale).segments
+    }
+
+    func positionedEntries(settings: AppSettings, scale: CGFloat) -> [PositionedDockRenderEntry] {
+        segments(settings: settings, scale: scale).flatMap(\.entries)
     }
 
     func center(of id: String, settings: AppSettings, scale: CGFloat) -> CGFloat? {
-        var position: CGFloat = 1
-        for entry in entries {
-            let length = entry.length(settings: settings, scale: scale)
-            if entry.id == id { return position + length / 2 }
-            position += length + CGFloat(settings.customDockItemSpacing) * scale
-        }
-        return nil
+        positionedEntries(settings: settings, scale: scale).first { $0.entry.id == id }?.center
     }
 }
 

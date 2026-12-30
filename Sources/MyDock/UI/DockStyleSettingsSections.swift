@@ -31,6 +31,7 @@ struct DockStyleSettingsSections: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             DockSettingSection(title: "Surface") {
+                Toggle("Separate islands", isOn: flag(\.islands))
                 Toggle("Custom tint color", isOn: Binding(
                     get: { style.tintHex != nil },
                     set: { custom in update {

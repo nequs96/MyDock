@@ -74,4 +74,22 @@ struct DockStyleOptionsTests {
         #expect(DockPanelMotion.duration(visible: true, enabled: true, reduceMotion: false, speed: 2) == base / 2)
         #expect(DockPanelMotion.duration(visible: true, enabled: true, reduceMotion: true, speed: 2) == 0)
     }
+
+    @Test func islandsSplitByKindAndKeepCentersInsideTheDock() {
+        var settings = AppSettings()
+        settings.showRunningApps = false; settings.showMinimizedWindows = false; settings.showTrash = false
+        let app = DockItem.application(at: URL(fileURLWithPath: "/Applications/Test.app"))
+        let profile = DockProfile(name: "Test", kind: .custom, items: [.widget("Clock"), app, .widget("Battery")])
+        let model = DockRenderModel(profile: profile, settings: settings, runningApplications: [], windows: [], runningMediaSources: [])
+        let segments = model.segments(settings: settings, scale: 1)
+        // Clock, apps, then widgets with the resize grip closing the last island.
+        #expect(segments.count == 3)
+        #expect(segments.allSatisfy { $0.isSurfaced })
+        let total = model.contentLength(settings: settings, scale: 1) + 2 * DockSurfaceMetrics.padding(settings: settings, scale: 1)
+        let centers = model.positionedEntries(settings: settings, scale: 1).map(\.center)
+        #expect(centers == centers.sorted())
+        #expect(centers.allSatisfy { $0 > 0 && $0 < total })
+        settings.customDockStyle.islands = false
+        #expect(model.segments(settings: settings, scale: 1).count == 1)
+    }
 }

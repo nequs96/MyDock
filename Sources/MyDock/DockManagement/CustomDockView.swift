@@ -312,7 +312,7 @@ struct CustomDockView: View {
                         HStack(spacing: needsJumpControls ? 4 * size : 0) {
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: true, toEnd: false, size: size) }
                             DockScrollView(.horizontal, showsIndicators: false) {
-                                LazyHStack(spacing: CGFloat(settings.customDockItemSpacing) * size) { itemViews(model: model, horizontal: true, size: size) }
+                                LazyHStack(spacing: stackSpacing(size)) { segmentViews(model: model, horizontal: true, size: size) }
                                     .coordinateSpace(name: "dockItems")
                                     .onContinuousHover(coordinateSpace: .named("dockItems")) { phase in updateHover(phase, horizontal: true) }
                                     .padding(.horizontal, 1)
@@ -327,7 +327,7 @@ struct CustomDockView: View {
                         VStack(spacing: needsJumpControls ? 4 * size : 0) {
                             if needsJumpControls { overflowJumpButton(proxy: proxy, horizontal: false, toEnd: false, size: size) }
                             DockScrollView(.vertical, showsIndicators: false) {
-                                LazyVStack(spacing: CGFloat(settings.customDockItemSpacing) * size) { itemViews(model: model, horizontal: false, size: size) }
+                                LazyVStack(spacing: stackSpacing(size)) { segmentViews(model: model, horizontal: false, size: size) }
                                     .coordinateSpace(name: "dockItems")
                                     .onContinuousHover(coordinateSpace: .named("dockItems")) { phase in updateHover(phase, horizontal: false) }
                                     .padding(.vertical, 1)
@@ -340,13 +340,18 @@ struct CustomDockView: View {
                         }
                     }
                 }
-                .padding(surfacePadding)
+                // Islands pad themselves along the Dock; only the cross axis needs the inset.
+                .padding(horizontal ? .vertical : .horizontal, surfacePadding)
+                .padding(horizontal ? .horizontal : .vertical, settings.customDockStyle.islands ? 0 : surfacePadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background {
             // The live panel uses the native window shadow; the preview has no window.
-            DockMaterialSurface(settings: settings, color: profileColor)
-                .shadow(color: .black.opacity(isPreview && settings.customDockStyle.shadow ? 0.22 : 0), radius: 8, y: 4)
+            if !settings.customDockStyle.islands {
+                DockMaterialSurface(settings: settings, color: profileColor)
+                    .shadow(color: .black.opacity(isPreview && settings.customDockStyle.shadow ? 0.22 : 0), radius: 8, y: 4)
+            }
         }
         .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.transform, value: profileID)
         .animation(accessibility.reduceMotion || !settings.dockAnimationsEnabled ? nil : DockDesign.Motion.reorder, value: profile.items.map(\.id))
@@ -491,8 +496,32 @@ struct CustomDockView: View {
         (DockProfileColor(rawValue: profile.color) ?? .blue).displayColor
     }
 
-    @ViewBuilder private func itemViews(model: DockRenderModel, horizontal: Bool, size: CGFloat) -> some View {
-        ForEach(model.positionedEntries(settings: settings, scale: size), id: \.visualID) { positioned in
+    private func stackSpacing(_ size: CGFloat) -> CGFloat {
+        (settings.customDockStyle.islands ? DockRenderModel.islandGap : CGFloat(settings.customDockItemSpacing)) * size
+    }
+
+    @ViewBuilder private func segmentViews(model: DockRenderModel, horizontal: Bool, size: CGFloat) -> some View {
+        if settings.customDockStyle.islands {
+            let inset = DockSurfaceMetrics.padding(settings: settings, scale: size)
+            let spacing = CGFloat(settings.customDockItemSpacing) * size
+            ForEach(model.segments(settings: settings, scale: size)) { segment in
+                let layout = horizontal ? AnyLayout(HStackLayout(spacing: spacing)) : AnyLayout(VStackLayout(spacing: spacing))
+                layout { itemViews(segment.entries, horizontal: horizontal, size: size) }
+                    .padding(segment.isSurfaced ? inset : 0)
+                    .background {
+                        if segment.isSurfaced {
+                            DockMaterialSurface(settings: settings, color: profileColor)
+                                .shadow(color: .black.opacity(isPreview && settings.customDockStyle.shadow ? 0.22 : 0), radius: 8, y: 4)
+                        }
+                    }
+            }
+        } else {
+            itemViews(model.positionedEntries(settings: settings, scale: size), horizontal: horizontal, size: size)
+        }
+    }
+
+    @ViewBuilder private func itemViews(_ entries: [PositionedDockRenderEntry], horizontal: Bool, size: CGFloat) -> some View {
+        ForEach(entries, id: \.visualID) { positioned in
             let entry = positioned.entry
             switch entry {
             case .item(let item, let pinned):
@@ -531,7 +560,7 @@ struct CustomDockView: View {
                     }
             case .boundary(let kind):
                 DockSeparatorLine(horizontal: horizontal, scale: size)
-                    .opacity(kind == "running" ? 0 : 1)
+                    .opacity(kind == "running" || settings.customDockStyle.islands ? 0 : 1)
                     .padding(.horizontal, horizontal ? 2 * size : 0)
                     .padding(.vertical, horizontal ? 0 : 2 * size)
                     .help(kind == "running" ? "Drop a pinned app here to unpin it" : "Minimized windows")

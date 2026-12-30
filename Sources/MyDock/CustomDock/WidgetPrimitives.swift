@@ -136,6 +136,33 @@ struct WidgetIcon: View {
     }
 }
 
+private struct DockFlatWidgetsKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Set inside islands, where the island already is the widget's surface.
+    var dockFlatWidgets: Bool {
+        get { self[DockFlatWidgetsKey.self] }
+        set { self[DockFlatWidgetsKey.self] = newValue }
+    }
+}
+
+/// Circular gauge used by narrow widget faces.
+struct DockRing: View {
+    var fraction: Double
+    var color: Color
+    var label: String
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.12), lineWidth: 4)
+            Circle().trim(from: 0, to: min(1, max(0, fraction)))
+                .stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text(label).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 7)
+        }
+        .frame(width: 44, height: 44)
+    }
+}
+
 struct WidgetContainer<Content: View>: View {
     var width: CGFloat
     var kind: String
@@ -143,12 +170,15 @@ struct WidgetContainer<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @DockAccessibilityStyle() private var accessibility
+    @Environment(\.dockFlatWidgets) private var flat
     @State private var hovered = false
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.widget, style: .continuous)
         content.frame(width: width, height: 54)
             .background {
-                if accessibility.reduceTransparency {
+                if flat {
+                    shape.fill(Color.primary.opacity(hovered ? 0.08 : 0))
+                } else if accessibility.reduceTransparency {
                     shape.fill(scheme == .dark ? Color(white: 0.16) : Color(white: 0.96))
                 } else {
                     // One flat, quiet tile over any Dock material.
@@ -157,7 +187,7 @@ struct WidgetContainer<Content: View>: View {
                 }
             }
             .overlay(shape
-                .strokeBorder(Color.primary.opacity(accessibility.contrast == .increased ? 0.45 : hovered ? 0.16 : 0.08), lineWidth: accessibility.contrast == .increased ? 1 : 0.5))
+                .strokeBorder(Color.primary.opacity(accessibility.contrast == .increased ? 0.45 : flat ? 0 : hovered ? 0.16 : 0.08), lineWidth: accessibility.contrast == .increased ? 1 : 0.5))
             .clipShape(shape)
             .animation(reduceMotion ? nil : DockDesign.Motion.disclosure, value: hovered)
             .onHover { hovered = $0 }
@@ -328,12 +358,16 @@ struct BatteryDockFace: View {
     @Environment(\.widgetLayout) private var layout
     var body: some View {
         if width <= 54 {
-            VStack(spacing: 4) {
-                if let reading = readings.first {
-                    HStack(spacing: 3) { WidgetIcon(kind: "Battery", size: 8); battery(reading).frame(width: 17, height: 10) }
-                    MetricText(value: "\(reading.percentage)%", size: 18)
-                } else { WidgetIcon(kind: "Battery", size: 20); Text("—").font(.caption) }
-            }.padding(.horizontal, 4)
+            if let reading = readings.first {
+                DockRing(fraction: Double(reading.percentage) / 100,
+                         color: reading.isCharging || reading.percentage > 20 ? .green : .orange,
+                         label: "\(reading.percentage)")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Battery")
+                    .accessibilityValue("\(reading.percentage) percent" + (reading.isCharging ? ", charging" : ""))
+            } else {
+                VStack(spacing: 4) { WidgetIcon(kind: "Battery", size: 20); Text("—").font(.caption) }
+            }
         } else { HStack(spacing: 12) {
             ForEach(Array(readings.prefix(layout == .wide ? 2 : 1))) { reading in
                 VStack(alignment: .leading, spacing: 3) {
@@ -462,16 +496,30 @@ struct LocalWidgetDockFace: View {
     @ViewBuilder private func face(at date: Date) -> some View {
         switch kind {
         case "Clock":
-            VStack(alignment: width <= 54 ? .center : .leading, spacing: 3) {
-                Text(ClockDockTextFormatter.text(LocalClockFormatter.time(for: date), narrow: width <= 54))
-                    .font(.system(size: width <= 54 ? 17 : layout == .compact ? 18 : 22, weight: .semibold))
-                    .monospacedDigit().lineLimit(width <= 54 ? 2 : 1).minimumScaleFactor(0.8)
-                    .multilineTextAlignment(width <= 54 ? .center : .leading)
-                if layout == .standard { HStack(spacing: 4) { WidgetIcon(kind: kind, size: 10); Text(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(.system(size: 9)).foregroundStyle(.secondary) } }
-            }.padding(.horizontal, width <= 54 ? 4 : 6)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Clock")
-                .accessibilityValue(LocalClockFormatter.time(for: date) + (layout == .standard ? ", " + LocalClockFormatter.date(for: date) : ""))
+            Group {
+                if width <= 54 {
+                    // Hours over minutes, so the time can be large in a narrow Dock.
+                    let parts = LocalClockFormatter.time(for: date).split { $0 == ":" || $0 == "." || $0.isWhitespace }
+                    VStack(spacing: -3) {
+                        ForEach(Array(parts.prefix(2).enumerated()), id: \.offset) { _, part in
+                            Text(String(part)).font(.system(size: 23, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1)
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(LocalClockFormatter.time(for: date))
+                            .font(.system(size: layout == .compact ? 20 : 24, weight: .bold, design: .rounded))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                        if layout == .standard {
+                            Text(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                                .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }.padding(.horizontal, 6)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Clock")
+            .accessibilityValue(LocalClockFormatter.time(for: date) + (layout == .standard ? ", " + LocalClockFormatter.date(for: date) : ""))
         case "Sticky Note":
             Text(c.noteText.isEmpty ? "Write a note…" : String(c.noteText.prefix(500)))
                 .font(.system(size: 10, weight: .medium)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
@@ -499,11 +547,10 @@ struct LocalWidgetDockFace: View {
         case "Time Progress":
             let progress = TimeProgressCalculator.fraction(for: c.timeProgressPeriod, at: date)
             if width <= 54 {
-                VStack(spacing: 3) {
-                    MetricText(value: "\(Int(progress * 100))%", size: 15)
-                    Text(c.timeProgressPeriod.title).font(.system(size: 8, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                    UsageBar(fraction: progress)
-                }.padding(.horizontal, 6)
+                DockRing(fraction: progress, color: .orange, label: "\(Int(progress * 100))")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(c.timeProgressPeriod.title)
+                    .accessibilityValue("\(Int(progress * 100)) percent")
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack { Text(c.timeProgressPeriod.title).font(.system(size: 9, weight: .medium)); Spacer(minLength: 1); MetricText(value: "\(Int(progress * 100))%", size: 17) }

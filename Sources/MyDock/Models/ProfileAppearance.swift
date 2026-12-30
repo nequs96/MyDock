@@ -32,6 +32,8 @@ struct DockStyleOptions: Codable, Hashable {
     var indicator: DockIndicatorStyle = .dot
     var showItemLabels = false
     var magnificationAmount: Double = 0.38
+    /// Splits the Dock into separate capsules instead of one continuous bar.
+    var islands = true
 
     init() {}
 
@@ -52,6 +54,7 @@ struct DockStyleOptions: Codable, Hashable {
         indicator = (try? values.decodeIfPresent(DockIndicatorStyle.self, forKey: .indicator)) ?? defaults.indicator
         showItemLabels = try values.decodeIfPresent(Bool.self, forKey: .showItemLabels) ?? false
         magnificationAmount = try number(.magnificationAmount, defaults.magnificationAmount, DockAppearanceBounds.magnificationAmount)
+        islands = try values.decodeIfPresent(Bool.self, forKey: .islands) ?? defaults.islands
     }
 
     var isValid: Bool {

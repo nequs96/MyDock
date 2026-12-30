@@ -171,6 +171,8 @@ struct ProductRuntimeTests {
         #expect(model.entries.contains { $0.id == app.id.uuidString })
         #expect(model.entries.contains { $0.id == window.id })
         #expect(model.entries.last?.id == DockRenderModel.systemTrash.id.uuidString)
+        // Islands add their own padding and gaps; the plain sum describes the continuous bar.
+        settings.customDockStyle.islands = false
         let expected = model.entries.reduce(CGFloat(0)) { $0 + $1.length(settings: settings, scale: 1) }
             + CGFloat(model.entries.count - 1) * CGFloat(settings.customDockItemSpacing) + 2
         #expect(model.contentLength(settings: settings, scale: 1) == expected)
