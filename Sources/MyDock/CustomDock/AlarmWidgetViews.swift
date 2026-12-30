@@ -78,7 +78,7 @@ private struct AlarmPopoutWidgetView: View {
     private var nextHero: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let dates = alarms.filter(\.isEnabled).compactMap { AlarmSchedule.nextFireDate(hour: $0.hour, minute: $0.minute, repeatWeekdays: $0.repeatWeekdays, now: context.date) }
-            IslandCard(tint: .orange) {
+            WidgetIslandCard(tint: .orange) {
                 IslandHero(value: dates.min()?.formatted(date: .omitted, time: .shortened) ?? "No alarm",
                            caption: dates.min() == nil ? "All alarms are off" : "Next alarm", size: 52)
             }
@@ -86,7 +86,7 @@ private struct AlarmPopoutWidgetView: View {
     }
 
     private var editorCard: some View {
-        IslandCard {
+        WidgetIslandCard {
             DatePicker("Time", selection: $alarmTime, displayedComponents: .hourAndMinute)
                 .labelsHidden().disabled(isScheduling).datePickerStyle(.stepperField)
                 .font(WidgetStyle.numeral(28)).frame(maxWidth: .infinity)

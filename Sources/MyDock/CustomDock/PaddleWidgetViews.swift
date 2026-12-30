@@ -59,7 +59,7 @@ private struct PaddlePopoutView: View {
             }
 
             if let snapshot {
-                IslandCard(tint: color(for: configuration.paddleColor)) {
+                WidgetIslandCard(tint: color(for: configuration.paddleColor)) {
                     IslandHero(value: PaddleMetricFormatter.text(for: configuration.paddleMetric, snapshot: snapshot),
                                caption: heroCaption(snapshot), size: 52)
                     if configuration.paddleShowsChart { metricChart(snapshot) }
@@ -117,7 +117,7 @@ private struct PaddlePopoutView: View {
     }
 
     private var controls: some View {
-        IslandCard {
+        WidgetIslandCard {
             IslandControlRow(title: "Account") {
                 Picker("Account", selection: accountBinding) {
                     Text("Not connected").tag("")

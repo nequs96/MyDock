@@ -191,7 +191,7 @@ private struct AILimitsPopoutView: View {
 
     @ViewBuilder
     private func providerSection(_ reading: AIProviderLimitReading) -> some View {
-        IslandCard {
+        WidgetIslandCard {
             HStack {
                 Text(reading.provider.title).font(.system(size: 17, weight: .bold, design: .rounded))
                 Spacer()
@@ -565,7 +565,7 @@ private struct AIActivitySummary: View {
     }
     private func metrics(_ s: AIActivitySnapshot) -> some View {
         VStack(spacing: 8) {
-            IslandCard(tint: .purple) {
+            WidgetIslandCard(tint: .purple) {
                 IslandHero(value: AIActivityFormatting.tokens(s.totals.totalTokens) + (s.partial && !s.estimated ? "+" : ""),
                            caption: "Tokens", size: 60)
             }
@@ -578,7 +578,7 @@ private struct AIActivitySummary: View {
         }
     }
     private func chart(_ s: AIActivitySnapshot) -> some View {
-        IslandCard {
+        WidgetIslandCard {
             HStack {
                 IslandLabel("Token activity")
                 Spacer()

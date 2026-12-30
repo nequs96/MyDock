@@ -388,7 +388,7 @@ private struct SystemActivityPopoutWidgetView: View {
 
     private var cpuCard: some View {
         let cpu = monitor.cpuPercentage
-        return IslandCard(tint: .teal) {
+        return WidgetIslandCard(tint: .teal) {
             IslandRingHero(fraction: (cpu ?? 0) / 100, color: (cpu ?? 0) > 85 ? .orange : .teal, size: 180) {
                 Text(cpu.map { "\(Int($0.rounded()))%" } ?? "…").font(WidgetStyle.numeral(48)).monospacedDigit()
                 Text(cpu == nil ? "Warming up" : "CPU").font(.caption.weight(.semibold)).foregroundStyle(.secondary)

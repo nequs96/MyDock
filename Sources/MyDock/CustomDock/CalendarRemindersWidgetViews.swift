@@ -244,7 +244,7 @@ private struct CalendarPopoutWidgetView: View {
     }
 
     private func dateHero(_ date: Date) -> some View {
-        IslandCard(tint: .red) {
+        WidgetIslandCard(tint: .red) {
             VStack(spacing: -4) {
                 Text(date.formatted(.dateTime.weekday(.wide))).font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(.red)
                 Text(date.formatted(.dateTime.day())).font(WidgetStyle.numeral(76)).monospacedDigit()

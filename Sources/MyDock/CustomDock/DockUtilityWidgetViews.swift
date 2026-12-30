@@ -244,7 +244,7 @@ struct TextSnippetsView: View {
         VStack(alignment: .leading, spacing: 14) {
             utilityDraftNotice(kind: "snippet", retained: retainedDraft != nil, waitingToResume: waitingToResume,
                                error: drafts.errorMessage, resume: resumeDraft, discard: discardDraft, retry: { _ = drafts.flush() })
-            IslandCard(title: editingID == nil ? "New snippet" : "Edit snippet", tint: .purple) {
+            WidgetIslandCard(title: editingID == nil ? "New snippet" : "Edit snippet", tint: .purple) {
                 TextField("Snippet name (optional)", text: $title).accessibilityLabel("Snippet name").disabled(waitingToResume)
                 TextEditor(text: $text)
                     .scrollContentBackground(.hidden).frame(height: 90).padding(10).background(DockDesign.input, in: RoundedRectangle(cornerRadius: WidgetStyle.insetRadius, style: .continuous)).accessibilityLabel("Snippet text")
@@ -361,7 +361,7 @@ struct QuickLinksView: View {
         VStack(alignment: .leading, spacing: 14) {
             utilityDraftNotice(kind: "link", retained: retainedDraft != nil, waitingToResume: waitingToResume,
                                error: drafts.errorMessage, resume: resumeDraft, discard: discardDraft, retry: { _ = drafts.flush() })
-            IslandCard(title: editingID == nil ? "New link" : "Edit link", tint: .teal) {
+            WidgetIslandCard(title: editingID == nil ? "New link" : "Edit link", tint: .teal) {
                 TextField("Website name (optional)", text: $title).accessibilityLabel("Website name").disabled(waitingToResume)
                 TextField("https://example.com", text: $address).onSubmit(save).accessibilityLabel("Website URL").disabled(waitingToResume)
                 HStack {
@@ -525,7 +525,7 @@ struct UnitConverterView: View {
                 } label: { Image(systemName: "arrow.left.arrow.right") }.accessibilityLabel("Swap conversion units")
                 Picker("To", selection: $toID) { ForEach(category.units) { Text($0.title).tag($0.id) } }.frame(maxWidth: .infinity)
             }
-            IslandCard(tint: .orange) {
+            WidgetIslandCard(tint: .orange) {
                 IslandHero(value: resultText, unit: to.symbol, size: 52)
                 Text(result == nil ? "Enter a finite number to convert." : "\(input) \(from.symbol) = \(resultText) \(to.symbol)")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2).frame(maxWidth: .infinity)

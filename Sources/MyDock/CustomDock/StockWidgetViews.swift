@@ -151,10 +151,10 @@ private struct StockPopoutView: View {
         if let snapshot, let latest = snapshot.latest {
             let visiblePoints = Array(snapshot.points.suffix(configuration.stockRange.pointCount))
             let rising = (snapshot.change ?? 0) >= 0
-            IslandCard(tint: rising ? .green : .red) {
+            WidgetIslandCard(tint: rising ? .green : .red) {
                 IslandHero(value: latest.close.formatted(.currency(code: snapshot.currency)), size: 46)
                 if let change = snapshot.change, let percent = snapshot.changePercent {
-                    IslandChip(text: "\(change >= 0 ? "+" : "")\(change.formatted(.number.precision(.fractionLength(2)))) (\(String(format: "%+.2f%%", percent)))",
+                    WidgetIslandChip(text: "\(change >= 0 ? "+" : "")\(change.formatted(.number.precision(.fractionLength(2)))) (\(String(format: "%+.2f%%", percent)))",
                                color: change >= 0 ? .green : .red, size: 14)
                         .frame(maxWidth: .infinity)
                 }
@@ -178,7 +178,7 @@ private struct StockPopoutView: View {
     }
 
     private var controls: some View {
-        IslandCard {
+        WidgetIslandCard {
             Picker("Range", selection: rangeBinding) {
                 ForEach(StockChartRange.allCases) { Text($0.title).tag($0) }
             }
@@ -408,7 +408,7 @@ private struct WatchlistPopoutView: View {
     }
 
     @ViewBuilder private func selectedChart(_ stock: WatchlistStock) -> some View {
-        IslandCard {
+        WidgetIslandCard {
             HStack(spacing: 8) {
                 TextField("Display name", text: displayNameBinding(for: stock))
                     .font(.subheadline.weight(.semibold)).textFieldStyle(.plain)
@@ -429,7 +429,7 @@ private struct WatchlistPopoutView: View {
                     HStack {
                         Text(latest.close.formatted(.currency(code: snapshot.currency))).font(WidgetStyle.numeral(36).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5)
                         if let change = snapshot.changePercent {
-                            IslandChip(text: String(format: "%+.2f%%", change), color: change >= 0 ? .green : .red, size: 13)
+                            WidgetIslandChip(text: String(format: "%+.2f%%", change), color: change >= 0 ? .green : .red, size: 13)
                         }
                         Spacer()
                     }
@@ -454,7 +454,7 @@ private struct WatchlistPopoutView: View {
     }
 
     private var controls: some View {
-        IslandCard {
+        WidgetIslandCard {
             Picker("Range", selection: Binding(get: { configuration.stockRange }, set: { value in update { $0.stockRange = value } })) {
                 ForEach(StockChartRange.allCases) { Text($0.title).tag($0) }
             }

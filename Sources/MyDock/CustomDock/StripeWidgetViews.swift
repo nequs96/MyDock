@@ -63,12 +63,12 @@ private struct StripePopoutView: View {
             }
 
             if let currencyMetrics {
-                IslandCard(tint: color(for: configuration.stripeColor)) {
+                WidgetIslandCard(tint: color(for: configuration.stripeColor)) {
                     IslandHero(value: StripeMetricFormatter.text(for: configuration.stripeMetric, values: currencyMetrics),
                                caption: heroCaption, size: 52)
                 }
             } else if snapshot != nil {
-                IslandCard {
+                WidgetIslandCard {
                     Text("No \(configuration.stripeCurrency) data is available. Choose a currency reported by this account in the Currency menu.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -136,7 +136,7 @@ private struct StripePopoutView: View {
     }
 
     private var controls: some View {
-        IslandCard {
+        WidgetIslandCard {
             IslandControlRow(title: "Metric") {
                 Picker("Metric", selection: metricBinding) {
                     ForEach(StripeMetric.allCases) { Text($0.title).tag($0) }

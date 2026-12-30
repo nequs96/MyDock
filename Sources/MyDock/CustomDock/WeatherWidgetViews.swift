@@ -297,7 +297,7 @@ private struct WeatherPopoutWidgetView: View {
             Text(temperatureText(forecast.temperature))
                 .font(WidgetStyle.numeral(72)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
             Text(WeatherCode.description(forecast.weatherCode)).font(.system(size: 17, weight: .bold, design: .rounded))
-            IslandChip(text: "Feels like \(temperatureText(forecast.apparentTemperature))", color: .primary, size: 12)
+            WidgetIslandChip(text: "Feels like \(temperatureText(forecast.apparentTemperature))", color: .primary, size: 12)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)

@@ -161,7 +161,7 @@ struct IslandLabel: View {
 }
 
 /// The large soft card that groups popout content.
-struct IslandCard<Content: View>: View {
+struct WidgetIslandCard<Content: View>: View {
     var title: String? = nil
     var padding: CGFloat = 16
     var tint: Color? = nil
@@ -247,7 +247,7 @@ struct IslandStatTile: View {
 }
 
 /// Tinted capsule caption.
-struct IslandChip: View {
+struct WidgetIslandChip: View {
     var text: String
     var color: Color = .secondary
     var size: CGFloat = 11
@@ -849,34 +849,51 @@ struct LocalWidgetDockFace: View {
     }
 
     private func clockFace(_ date: Date) -> some View {
-        let time = LocalClockFormatter.time(for: date)
-        let words = time.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        let main = words.count == 2 ? (words[0].first?.isNumber == true ? words[0] : words[1]) : time
-        let period = words.count == 2 ? (words[0].first?.isNumber == true ? words[1] : words[0]) : ""
+        let time: String = LocalClockFormatter.time(for: date)
+        var value = time
+        if layout == .standard { value += ", " + LocalClockFormatter.date(for: date) }
         return Group {
-            if narrow {
-                // Hours over minutes, so the time can be large in a narrow Dock.
-                let parts = time.split { $0 == ":" || $0 == "." || $0.isWhitespace }
-                VStack(spacing: -3) {
-                    ForEach(Array(parts.prefix(2).enumerated()), id: \.offset) { _, part in
-                        Text(String(part)).font(.system(size: 23, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1)
-                    }
-                }
-            } else {
-                VStack(spacing: 0) {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(main).font(.system(size: layout == .standard ? 27 : 32, weight: .bold, design: .rounded))
-                        if !period.isEmpty { Text(period).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.secondary) }
-                    }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                    if layout == .standard {
-                        IslandChip(text: date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), color: .secondary, size: 9)
-                    }
-                }.padding(.horizontal, 7)
-            }
+            if narrow { narrowClock(time) } else { wideClock(time, date: date) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Clock")
-        .accessibilityValue(time + (layout == .standard ? ", " + LocalClockFormatter.date(for: date) : ""))
+        .accessibilityValue(value)
+    }
+
+    /// Hours over minutes, so the time can be large in a narrow Dock.
+    private func narrowClock(_ time: String) -> some View {
+        let parts: [String] = time.split(whereSeparator: { $0 == ":" || $0 == "." || $0.isWhitespace }).prefix(2).map(String.init)
+        let font = Font.system(size: 23, weight: .bold, design: .rounded)
+        return VStack(spacing: -3) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                Text(part).font(font).monospacedDigit().lineLimit(1)
+            }
+        }
+    }
+
+    private func wideClock(_ time: String, date: Date) -> some View {
+        let words: [String] = time.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var main = time
+        var period = ""
+        if words.count == 2 {
+            let digitsFirst = words[0].first?.isNumber == true
+            main = digitsFirst ? words[0] : words[1]
+            period = digitsFirst ? words[1] : words[0]
+        }
+        let size: CGFloat = layout == .standard ? 27 : 32
+        return VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(main).font(.system(size: size, weight: .bold, design: .rounded))
+                if !period.isEmpty {
+                    Text(period).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
+                }
+            }
+            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            if layout == .standard {
+                WidgetIslandChip(text: date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), color: .secondary, size: 9)
+            }
+        }
+        .padding(.horizontal, 7)
     }
 
     private var noteFace: some View {
@@ -1019,7 +1036,7 @@ struct LocalWidgetDockFace: View {
                 Text(FinancialFacePresentation.shortTicker(ticker)).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(.secondary)
                     .lineLimit(1).minimumScaleFactor(0.7).help(ticker)
                 MetricText(value: price ?? "—", size: 13)
-                if let change { IslandChip(text: change, color: tint, size: 8) }
+                if let change { WidgetIslandChip(text: change, color: tint, size: 8) }
                 if let snapshot { Text(snapshot.currency).font(.system(size: 6, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1) }
             }.padding(.horizontal, 3)
         } else {
@@ -1027,7 +1044,7 @@ struct LocalWidgetDockFace: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 4) {
                         Text(ticker).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.secondary).lineLimit(1)
-                        if let change { IslandChip(text: change, color: tint, size: 8) }
+                        if let change { WidgetIslandChip(text: change, color: tint, size: 8) }
                     }
                     MetricText(value: price ?? "—", unit: snapshot?.currency ?? "", size: 22)
                 }
@@ -1189,7 +1206,7 @@ struct WorldClockDockFace: View {
                 MetricText(value: time, size: 24)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(city(zone)).font(.system(size: 11, weight: .bold, design: .rounded)).lineLimit(1)
-                    IslandChip(text: WorldClockFaceDateFormatter.text(date, timeZone: zone), color: .blue, size: 8)
+                    WidgetIslandChip(text: WorldClockFaceDateFormatter.text(date, timeZone: zone), color: .blue, size: 8)
                 }
             }.padding(.horizontal, 9)
         } else {

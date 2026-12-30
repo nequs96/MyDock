@@ -156,7 +156,7 @@ private struct NetworkActivityPopoutWidgetView: View {
     }
 
     private func rateCard(title: String, value: String, history: [Double], color: Color, symbol: String) -> some View {
-        IslandCard(tint: color) {
+        WidgetIslandCard(tint: color) {
             HStack(spacing: 12) {
                 IslandGlyph(symbol: symbol, color: color, size: 44)
                 VStack(alignment: .leading, spacing: 0) {

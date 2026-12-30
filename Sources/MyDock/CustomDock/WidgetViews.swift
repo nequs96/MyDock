@@ -127,7 +127,7 @@ struct WidgetPopout: View {
         VStack(alignment: .leading, spacing: 14) {
             if showsHeader { header }
             if showsAppearance {
-                IslandCard(title: "Customize") {
+                WidgetIslandCard(title: "Customize") {
                     WidgetAppearanceControls(store: store, item: currentItem, profileID: profileID)
                 }
             }
@@ -195,7 +195,7 @@ private struct ClockPopoutView: View {
                     Text(LocalClockFormatter.time(for: context.date))
                         .font(WidgetStyle.numeral(54)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
                 }
-                IslandChip(text: LocalClockFormatter.date(for: context.date), color: .primary, size: 14)
+                WidgetIslandChip(text: LocalClockFormatter.date(for: context.date), color: .primary, size: 14)
             }.frame(maxWidth: .infinity)
         }
     }
@@ -312,7 +312,7 @@ private struct ShortcutsPopoutView: View {
                     .font(.system(size: 22, weight: .bold, design: .rounded)).multilineTextAlignment(.center).lineLimit(2)
             }.frame(maxWidth: .infinity)
 
-            IslandCard {
+            WidgetIslandCard {
                 Picker("Shortcut", selection: Binding(get: { selectedName }, set: { name in
                     store.updateWidgetConfiguration(itemID: item.id, in: profileID) { $0.selectedShortcutName = name }
                 })) {
@@ -448,7 +448,7 @@ private struct AppFolderPopoutView: View {
     }
 
     private var settingsCard: some View {
-        IslandCard {
+        WidgetIslandCard {
             HStack(spacing: 12) {
                 AppFolderCompactView(item: item).scaleEffect(1.2).frame(width: 56, height: 56)
                 VStack(spacing: 6) {
@@ -633,7 +633,7 @@ private struct WorldClockPopoutView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             primaryHero
-            IslandCard {
+            WidgetIslandCard {
                 TextField("Search cities or time zones", text: $citySearch)
                     .textFieldStyle(DockTextFieldStyle())
                 searchResults
@@ -649,7 +649,7 @@ private struct WorldClockPopoutView: View {
 
     private var primaryHero: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            IslandCard(tint: .blue) {
+            WidgetIslandCard(tint: .blue) {
                 IslandHero(value: formattedTime(context.date, timeZone: timeZone), size: 58)
                 Text(primaryCityName).font(.system(size: 18, weight: .bold, design: .rounded)).frame(maxWidth: .infinity)
                 Text(formattedDate(context.date, timeZone: timeZone)).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity)
@@ -897,7 +897,7 @@ private struct CountdownPopoutView: View {
                 .disabled(configuration.countdownStartedAt != nil && configuration.countdownRemaining() <= 0)
                 .buttonStyle(IslandButtonStyle(primary: true))
             }
-            IslandCard {
+            WidgetIslandCard {
                 Stepper(value: durationBinding, in: 60...86_400, step: 60) {
                     Text("Duration: \(configuration.countdownDurationSeconds / 60) min").font(.system(size: 14, weight: .bold, design: .rounded))
                 }
@@ -907,7 +907,7 @@ private struct CountdownPopoutView: View {
     }
 
     private var targetDateControls: some View {
-        IslandCard {
+        WidgetIslandCard {
             DatePicker("Target", selection: $targetDraft, displayedComponents: [.date, .hourAndMinute])
             IslandActionRow {
                 Button(configuration.countdownTargetDate == nil ? "Set Target" : "Update Target") {
@@ -1120,7 +1120,7 @@ private struct HydrationPopoutView: View {
     }
 
     private var waterHero: some View {
-        IslandCard(tint: .cyan) {
+        WidgetIslandCard(tint: .cyan) {
             IslandHero(value: "\(todayEntries.count)", unit: todayEntries.count == 1 ? "drink" : "drinks",
                        caption: "Today · " + configuration.hydrationVolumeSummary(at: currentDay), size: 72)
             HStack(spacing: 4) {
@@ -1422,7 +1422,7 @@ private struct FocusTimerPopoutView: View {
                 .disabled(configuration.focusStartedAt != nil && configuration.focusRemaining() <= 0)
                 .buttonStyle(IslandButtonStyle(primary: true))
             }
-            IslandCard {
+            WidgetIslandCard {
                 Stepper(value: focusDurationBinding, in: 60...7_200, step: 60) {
                     Text("Session: \(configuration.focusDurationSeconds / 60) min").font(.system(size: 14, weight: .bold, design: .rounded))
                 }

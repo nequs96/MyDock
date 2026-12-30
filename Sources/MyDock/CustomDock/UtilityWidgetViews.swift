@@ -58,14 +58,14 @@ private struct DiskSpaceView: View {
     private var diskCard: some View {
         let used = snapshot?.usedFraction ?? 0
         let tint: Color = used > 0.9 ? .orange : .teal
-        return IslandCard(title: snapshot?.name ?? "Startup disk", tint: tint) {
+        return WidgetIslandCard(title: snapshot?.name ?? "Startup disk", tint: tint) {
             IslandRingHero(fraction: used, color: tint, size: 200) {
                 Text(snapshot?.availableText ?? "—").font(WidgetStyle.numeral(36)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                 Text("available").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
             if let snapshot {
                 HStack {
-                    IslandChip(text: "\(Int((snapshot.usedFraction * 100).rounded()))% used", color: tint, size: 12)
+                    WidgetIslandChip(text: "\(Int((snapshot.usedFraction * 100).rounded()))% used", color: tint, size: 12)
                     Spacer()
                     Text("\(snapshot.totalText) capacity").font(.caption).foregroundStyle(.secondary)
                 }
@@ -103,7 +103,7 @@ struct QuickCalculatorView: View {
             display
             keypad
             if !history.isEmpty {
-                IslandCard(title: "This session") {
+                WidgetIslandCard(title: "This session") {
                     ForEach(Array(history.enumerated()), id: \.offset) { _, value in Text(value).font(.system(size: 13, weight: .semibold, design: .rounded)).textSelection(.enabled) }
                 }
             }
@@ -114,7 +114,7 @@ struct QuickCalculatorView: View {
     }
 
     private var display: some View {
-        IslandCard {
+        WidgetIslandCard {
             TextField("e.g. (120 + 35) × 2", text: Binding(get: { expression }, set: { expression = String($0.prefix(256)); message = nil }))
                 .onSubmit(calculate).focused($expressionFocused).accessibilityLabel("Calculation expression")
             HStack(alignment: .firstTextBaseline) {

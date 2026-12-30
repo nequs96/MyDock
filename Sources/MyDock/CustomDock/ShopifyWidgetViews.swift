@@ -58,12 +58,12 @@ private struct ShopifyPopoutView: View {
             }
 
             if let snapshot {
-                IslandCard(tint: shopifyColor(configuration.shopifyColor)) {
+                WidgetIslandCard(tint: shopifyColor(configuration.shopifyColor)) {
                     IslandHero(value: ShopifyMetricFormatter.text(for: configuration.shopifyMetric, snapshot: snapshot),
                                caption: heroCaption(snapshot), size: 52)
                     if configuration.shopifyShowsChart { metricChart(snapshot) }
                 }
-                IslandCard { breakdowns(snapshot) }
+                WidgetIslandCard { breakdowns(snapshot) }
             }
 
             controls
@@ -117,7 +117,7 @@ private struct ShopifyPopoutView: View {
     }
 
     private var controls: some View {
-        IslandCard {
+        WidgetIslandCard {
             IslandControlRow(title: "Store") {
                 Picker("Store", selection: accountBinding) {
                     Text("Not connected").tag("")
