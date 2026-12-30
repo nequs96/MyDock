@@ -117,32 +117,25 @@ private struct NowPlayingPopoutWidgetView: View {
 
             if enabledSources.isEmpty {
                 VStack(spacing: 8) {
-                    Image(systemName: "music.note").font(.system(size: 32)).foregroundStyle(.secondary)
-                    Text("No players enabled").font(.callout.weight(.medium))
-                    Text("Enable Apple Music or Spotify to show and control playback.")
-                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    WidgetEmptyState(symbol: "music.note", title: "No players enabled", detail: "Enable Apple Music or Spotify to show and control playback.", minHeight: 100)
                 }
-                .frame(maxWidth: .infinity, minHeight: 110)
             } else if let snapshot {
                 Text("Playback source: " + source.title).font(.caption).foregroundStyle(.secondary)
                 trackDetails(snapshot)
                 playbackControls(snapshot)
             } else {
                 VStack(spacing: 8) {
-                    Image(systemName: "music.note").font(.system(size: 32)).foregroundStyle(.secondary)
-                    Text(errorMessage == nil ? "Nothing is playing" : "Player access needs attention")
-                        .font(.callout.weight(.medium))
+                    WidgetEmptyState(symbol: "music.note", title: errorMessage == nil ? "Nothing is playing" : "Player access needs attention", minHeight: 70)
                     Button("Open \(source.title)", action: openPlayer)
                         .buttonStyle(DockButtonStyle())
                 }
                 .frame(maxWidth: .infinity, minHeight: 110)
             }
 
-            if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            }
+            if let errorMessage { WidgetNotice(message: errorMessage) }
 
+            DisclosureGroup("Player options") {
+            VStack(alignment: .leading, spacing: 8) {
             if showsSeekControls {
                 HStack {
                     Text("Seek interval").font(.caption).foregroundStyle(.secondary)
@@ -159,6 +152,10 @@ private struct NowPlayingPopoutWidgetView: View {
                 Text("The tile reappears when any enabled player opens. If all players are closed, use Manage Docks to change this setting.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
+            }
+            .padding(.top, 8)
+            }
+            .font(.caption)
         }
         .padding(.bottom, 4)
         .frame(width: 350)
@@ -241,7 +238,7 @@ private struct NowPlayingPopoutWidgetView: View {
                         Image(nsImage: artwork).resizable().scaledToFill()
                     } else {
                         RoundedRectangle(cornerRadius: 10)
-                            .fill(.quaternary)
+                            .fill(DockDesign.fill)
                             .overlay(Image(systemName: "music.note").font(.title2).foregroundStyle(.secondary))
                     }
                 }
@@ -270,8 +267,7 @@ private struct NowPlayingPopoutWidgetView: View {
                 .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
-        .padding(10)
-        .background(.quaternary.opacity(0.28), in: RoundedRectangle(cornerRadius: 12))
+        .widgetInset()
     }
 
     private func playbackControls(_ snapshot: NowPlayingSnapshot) -> some View {
@@ -281,30 +277,34 @@ private struct NowPlayingPopoutWidgetView: View {
                     Label("Back \(skipSeconds) seconds", systemImage: "gobackward")
                 }
                 .help("Seek backward \(skipSeconds) seconds")
+                .buttonStyle(DockButtonStyle(icon: true))
             }
             if showsTrackControls {
                 Button { perform(.previousTrack) } label: { Image(systemName: "backward.end.fill") }
-                    .help("Previous track")
+                    .help("Previous track").accessibilityLabel("Previous track")
+                    .buttonStyle(DockButtonStyle(icon: true))
             }
             Button { perform(.togglePlayback) } label: {
                 Image(systemName: snapshot.isPlaying ? "pause.fill" : "play.fill")
                     .font(.title2).frame(width: 38, height: 34)
             }
             .buttonStyle(DockButtonStyle(primary: true)).help(snapshot.isPlaying ? "Pause" : "Play")
+            .accessibilityLabel(snapshot.isPlaying ? "Pause" : "Play")
             if showsTrackControls {
                 Button { perform(.nextTrack) } label: { Image(systemName: "forward.end.fill") }
-                    .help("Next track")
+                    .help("Next track").accessibilityLabel("Next track")
+                    .buttonStyle(DockButtonStyle(icon: true))
             }
             if showsSeekControls {
                 Button { perform(.seekForward(TimeInterval(skipSeconds))) } label: {
                     Label("Forward \(skipSeconds) seconds", systemImage: "goforward")
                 }
                 .help("Seek forward \(skipSeconds) seconds")
+                .buttonStyle(DockButtonStyle(icon: true))
             }
         }
         .labelStyle(.iconOnly)
         .frame(maxWidth: .infinity)
-        .buttonStyle(.plain)
     }
 
     private func perform(_ command: NowPlayingCommand) {

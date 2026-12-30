@@ -53,10 +53,11 @@ private struct TrashPopoutWidgetView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: status.errorMessage != nil ? "exclamationmark.triangle" : status.itemCount == 0 ? "trash" : "trash.fill")
-                    .font(.system(size: 36)).foregroundColor(status.itemCount == 0 ? Color.secondary : Color.orange)
+                    .font(.system(size: 28, weight: .light)).foregroundStyle(status.errorMessage != nil ? Color.orange : .secondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(status.errorMessage != nil ? "Trash Unavailable" : status.itemCount == 0 ? "Home Trash is Empty" : "\(status.itemCount) Items")
-                        .font(.title3.weight(.semibold))
+                        .font(WidgetStyle.value)
                     Text(TrashCopy.countScope)
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -64,8 +65,7 @@ private struct TrashPopoutWidgetView: View {
             }
 
             if let errorMessage = status.errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle")
-                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                WidgetNotice(message: errorMessage)
             }
 
             HStack {
@@ -73,7 +73,7 @@ private struct TrashPopoutWidgetView: View {
                     .buttonStyle(DockButtonStyle())
                 Spacer()
                 Button("Empty Trash…", role: .destructive) { confirmingEmpty = true }
-                    .buttonStyle(DockButtonStyle(primary: true))
+                    .buttonStyle(DockButtonStyle())
                     .help(TrashCopy.emptyHelp)
                     .disabled(status.itemCount == 0 || status.errorMessage != nil)
             }

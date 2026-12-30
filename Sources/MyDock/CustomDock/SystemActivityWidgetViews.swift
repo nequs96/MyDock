@@ -236,8 +236,8 @@ private struct SystemActivityPopoutWidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("Live system readings", systemImage: "circle.fill")
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.teal)
+                Text("Live system readings")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Button { monitor.refreshNow() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(DockButtonStyle(icon: true)).accessibilityLabel("Refresh system readings")
@@ -256,7 +256,7 @@ private struct SystemActivityPopoutWidgetView: View {
                                     Spacer(minLength: 2)
                                     Text("\(Int(percentage.rounded()))%").monospacedDigit()
                                 }.font(.system(size: 10, weight: .medium))
-                                ProgressView(value: percentage, total: 100).tint(.teal).controlSize(.mini)
+                                UsageBar(fraction: percentage / 100)
                             }.accessibilityElement(children: .ignore)
                                 .accessibilityLabel("Core \(index + 1), \(Int(percentage.rounded())) percent")
                         }
@@ -288,11 +288,11 @@ private struct SystemActivityPopoutWidgetView: View {
             if let volume = monitor.startupVolume {
                 WidgetSection(title: volume.name) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(volume.availableBytes.formattedByteCount).font(.system(size: 24, weight: .semibold)).monospacedDigit()
+                        Text(volume.availableBytes.formattedByteCount).font(WidgetStyle.value).monospacedDigit()
                         Text("available").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                     }
-                    ProgressView(value: Double(volume.totalBytes - min(volume.availableBytes, volume.totalBytes)), total: Double(max(1, volume.totalBytes))).tint(.teal)
+                    UsageBar(fraction: Double(volume.totalBytes - min(volume.availableBytes, volume.totalBytes)) / Double(max(1, volume.totalBytes)))
                     Text("\(volume.totalBytes.formattedByteCount) total capacity").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -317,7 +317,7 @@ private struct SystemActivityPopoutWidgetView: View {
                         Text("\(progress.scannedFileCount) files · \(progress.scannedBytes.formattedByteCount)").font(.caption).monospacedDigit()
                     }
                 }
-                ForEach(scanner.warnings, id: \.self) { Text($0).font(.caption).foregroundStyle(.orange) }
+                ForEach(scanner.warnings, id: \.self) { WidgetNotice(message: $0) }
                 if !scanner.results.isEmpty {
                     Text("Locations are counted separately. Home includes Library.").font(.caption).foregroundStyle(.secondary)
                     ForEach(scanner.results, id: \.rootPath) { result in
@@ -332,7 +332,7 @@ private struct SystemActivityPopoutWidgetView: View {
                                         Spacer(minLength: 4)
                                         Text(file.byteSize.formattedByteCount).monospacedDigit().foregroundStyle(.secondary)
                                         Image(systemName: "arrow.up.forward.app").foregroundStyle(.secondary)
-                                    }.font(.caption).padding(.vertical, 4)
+                                    }.font(.caption).padding(.vertical, 4).contentShape(Rectangle())
                                 }.buttonStyle(.plain).help("Reveal in Finder")
                             }
                         }
@@ -390,13 +390,13 @@ private struct SystemActivityPopoutWidgetView: View {
     }
 
     private func metricCard(title: String, value: String, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 22, weight: .semibold).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+            Text(value).font(WidgetStyle.value.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: 14))
+        .widgetInset()
+        .accessibilityElement(children: .combine)
     }
 
     private func chooseFolder() {

@@ -18,13 +18,14 @@ private struct AlarmCompactWidgetView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            VStack(alignment: .leading, spacing: 3) {
-                WidgetHeader(kind: "Alarm", title: "Alarm")
+            VStack(alignment: width <= 54 ? .center : .leading, spacing: 3) {
+                if width <= 54 { WidgetIcon(kind: "Alarm", size: 14) }
+                else { WidgetHeader(kind: "Alarm", title: "Alarm") }
                 if let next = nextAlarm(from: alarms, now: context.date) {
-                    MetricText(value: next.date.formatted(date: .omitted, time: .shortened), size: 18)
+                    MetricText(value: next.date.formatted(date: .omitted, time: .shortened), size: width <= 54 ? 12 : 18)
                     if width >= 100 { Text(next.alarm.title).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1) }
-                } else { Text("No alarm").font(.system(size: 12)) }
-            }.padding(.horizontal, 9).frame(width: width, height: 54)
+                } else { Text("No alarm").font(.system(size: width <= 54 ? 9 : 12)).lineLimit(1) }
+            }.padding(.horizontal, width <= 54 ? 4 : 9).frame(width: width, height: 54)
         }
         .help("Alarm")
     }
@@ -53,7 +54,7 @@ private struct AlarmPopoutWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(editingAlarmID == nil ? "Local alarms" : "Edit alarm").font(.headline)
+            Text(editingAlarmID == nil ? "Local alarms" : "Edit alarm").font(DockDesign.sectionTitle)
             Text("Times follow this Mac’s current time zone. Once means the next occurrence of this time. Next time is calculated; notification delivery depends on macOS settings.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -72,7 +73,7 @@ private struct AlarmPopoutWidgetView: View {
                     .buttonStyle(.plain).disabled(isScheduling)
                     .font(.caption.weight(.semibold))
                     .frame(width: 23, height: 23)
-                    .background(repeatWeekdays.contains(weekday) ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.08), in: Circle())
+                    .background(repeatWeekdays.contains(weekday) ? DockDesign.selection : DockDesign.fill, in: Circle())
                     .accessibilityLabel("Repeat on \(symbol)")
                     .accessibilityAddTraits(repeatWeekdays.contains(weekday) ? .isSelected : [])
                 }
@@ -95,7 +96,7 @@ private struct AlarmPopoutWidgetView: View {
             }
 
             if alarms.isEmpty {
-                Label("No alarms yet", systemImage: "alarm").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 70)
+                WidgetEmptyState(symbol: "alarm", title: "No alarms yet", minHeight: 70)
             } else {
                 DockScrollView {
                     LazyVStack(spacing: 6) {
@@ -111,8 +112,8 @@ private struct AlarmPopoutWidgetView: View {
     @ViewBuilder private func alarmRow(_ alarm: DockAlarm) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(String(format: "%02d:%02d", alarm.hour, alarm.minute))
-                    .font(.system(size: 21, weight: .medium, design: .rounded).monospacedDigit())
+                Text(clockText(hour: alarm.hour, minute: alarm.minute))
+                    .font(WidgetStyle.value.monospacedDigit())
                 Text(alarm.title + (alarm.repeatWeekdays.isEmpty ? " · Once" : " · " + weekdaySummary(alarm.repeatWeekdays)))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -126,13 +127,17 @@ private struct AlarmPopoutWidgetView: View {
             Toggle("Enabled", isOn: Binding(get: { alarm.isEnabled }, set: { enabled in changeEnabled(alarm, to: enabled) }))
                 .labelsHidden().toggleStyle(.switch).fixedSize().accessibilityLabel("Enable \(alarm.title)").disabled(busyAlarmIDs.contains(alarm.id) || isScheduling)
             Button { editAlarm(alarm) } label: { Image(systemName: "pencil") }
-                .buttonStyle(.plain).accessibilityLabel("Edit \(alarm.title)")
+                .buttonStyle(WidgetRowButtonStyle()).accessibilityLabel("Edit \(alarm.title)")
                 .disabled(isScheduling || busyAlarmIDs.contains(alarm.id))
             Button(role: .destructive) { removeAlarm(alarm) } label: { Image(systemName: "trash") }
-                .buttonStyle(.plain).help("Remove alarm").disabled(isScheduling || busyAlarmIDs.contains(alarm.id))
+                .buttonStyle(WidgetRowButtonStyle()).help("Remove alarm").accessibilityLabel("Remove \(alarm.title)").disabled(isScheduling || busyAlarmIDs.contains(alarm.id))
         }
-        .padding(8)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 9))
+        .widgetInset(padding: 10)
+    }
+
+    private func clockText(hour: Int, minute: Int) -> String {
+        Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: .now)?.formatted(date: .omitted, time: .shortened)
+            ?? String(format: "%02d:%02d", hour, minute)
     }
 
     private func editAlarm(_ alarm: DockAlarm) {
