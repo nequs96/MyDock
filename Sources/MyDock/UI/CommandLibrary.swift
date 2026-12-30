@@ -108,7 +108,7 @@ struct CommandLibrary: View {
                                 HStack(spacing: 12) {
                                     if let item = entry.item, item.type == .application {
                                         Image(nsImage: AppLauncher.icon(for: item, size: 32)).resizable().scaledToFit().frame(width: 32, height: 32)
-                                    } else { Image(systemName: entry.symbol).frame(width: 32).foregroundStyle(.secondary) }
+                                    } else { DockSymbolTile(symbol: entry.symbol, color: entry.item?.type == .widget ? WidgetPalette.accent(entry.item?.widgetKind ?? "") : DockDesign.accent, size: 30).frame(width: 32) }
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(entry.title).font(.system(size: 13, weight: .medium))
                                         Text(entry.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -124,7 +124,7 @@ struct CommandLibrary: View {
                                     }
                                     if index == selected { Image(systemName: "return").font(.system(size: 11)).foregroundStyle(.tertiary) }
                                 }.padding(.horizontal, 12).padding(.vertical, 8)
-                                    .background(index == selected ? DockDesign.hover : .clear, in: RoundedRectangle(cornerRadius: 8))
+                                    .background(index == selected ? DockDesign.selection : .clear, in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
                                     .contentShape(Rectangle())
                             }.buttonStyle(.plain).disabled(!entry.enabled).id(entry.id)
                                 .contextMenu {

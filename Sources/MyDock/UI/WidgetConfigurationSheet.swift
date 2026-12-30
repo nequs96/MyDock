@@ -24,9 +24,9 @@ struct WidgetConfigurationSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DockDesign.Space.large) {
             HStack {
-                WidgetEmblem(kind: currentItem.widgetKind ?? currentItem.title)
+                WidgetEmblem(kind: currentItem.widgetKind ?? currentItem.title, size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(currentItem.displayName).font(.system(size: 17, weight: .semibold))
+                    Text(currentItem.displayName).font(DockDesign.headerTitle).lineLimit(2)
                     Text((WidgetRegistry.all.first { $0.name == currentItem.widgetKind }?.category.rawValue ?? "Dock") + " widget").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()

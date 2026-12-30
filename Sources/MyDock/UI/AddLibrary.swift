@@ -100,12 +100,12 @@ struct AddLibrary: View {
     }
     private var browser: some View {
         HStack(spacing: 0) {
-            sidebar.frame(width: 176)
+            sidebar.frame(width: 184)
             Divider()
             VStack(spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(searchText.isEmpty ? category == "All" ? "Add Item" : category : "Search Results").font(.system(size: 17, weight: .semibold))
+                        Text(searchText.isEmpty ? category == "All" ? "Add Item" : category : "Search Results").font(DockDesign.headerTitle)
                         Text("Add to \(profile.name)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
@@ -125,7 +125,7 @@ struct AddLibrary: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
-                            if navigationEntries.isEmpty && scan?.unreadableLocations == 0 && !(loading && ["All", "Applications"].contains(category)) {
+                            if navigationEntries.isEmpty && (scan?.unreadableLocations ?? 0) == 0 && !(loading && ["All", "Applications"].contains(category)) {
                                 emptyState(title: category == "Applications" && searchText.isEmpty ? "No applications found" : "No items found", detail: category == "Applications" && searchText.isEmpty ? "Choose an application from another location." : "Try another search, category or widget filter.", symbol: "magnifyingglass")
                             }
                             if !widgets.isEmpty {
@@ -175,21 +175,20 @@ struct AddLibrary: View {
         .onExitCommand(perform: escape)
     }
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 5) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary).accessibilityHidden(true)
                 LibrarySearchField(placeholder: "Search", text: $query, move: moveSelection, choose: performSelected, cancel: escape, compact: true)
                     .frame(height: 22)
-            }.padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Color(nsColor: .textBackgroundColor).opacity(0.7), in: RoundedRectangle(cornerRadius: 6))
-            VStack(spacing: 3) {
+            }.padding(.horizontal, 9).padding(.vertical, 4)
+                .background(DockDesign.input, in: RoundedRectangle(cornerRadius: DockDesign.Radius.input, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.input, style: .continuous)
+                    .strokeBorder(DockDesign.hairline, lineWidth: 1))
+            VStack(spacing: 2) {
                 ForEach(categories, id: \.0) { name, symbol in
-                    Button { category = name } label: {
-                        Label(name, systemImage: symbol).font(.system(size: 13, weight: category == name ? .medium : .regular))
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 9).padding(.vertical, 7)
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain).foregroundStyle(category == name ? Color.white : Color.primary)
-                        .background(category == name ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    SidebarRow(selected: category == name) {
+                        Label(name, systemImage: symbol).font(.system(size: 13, weight: category == name ? .semibold : .regular))
+                    } action: { category = name }
                         .accessibilityValue(category == name ? "Selected" : "")
                 }
             }
@@ -197,7 +196,7 @@ struct AddLibrary: View {
             Text(profile.kind == .custom ? "Add widgets again to create separate instances." : "Click + to add an item.").font(.caption).foregroundStyle(.secondary)
             Button { refreshID = UUID() } label: { Label("Refresh Applications", systemImage: "arrow.clockwise") }
                 .buttonStyle(.borderless).font(.caption).disabled(loading)
-        }.padding(12).background(Color(nsColor: .controlBackgroundColor).opacity(0.6))
+        }.padding(12).background(DockSidebarBackground())
     }
     private func sectionTitle(_ title: String) -> some View { Text(title).font(.system(size: 13, weight: .semibold)) }
     private func widgetTile(_ widget: WidgetDefinition) -> some View {
@@ -213,7 +212,7 @@ struct AddLibrary: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(widget.description).font(.caption).foregroundStyle(.secondary).lineLimit(2).frame(height: 30, alignment: .topLeading)
-        }.padding(10).background(isSelected(entry.id) ? Color.accentColor.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+        }.modifier(LibraryCardStyle(selected: isSelected(entry.id)))
             .id(entry.id)
             .contextMenu {
                 ForEach(WidgetPresentationCatalog.options(for: widget.name)) { option in
@@ -232,10 +231,12 @@ struct AddLibrary: View {
                     Spacer().frame(width: entry.title.contains("Small") ? 8 : 22)
                     RoundedRectangle(cornerRadius: 7).fill(.quaternary).frame(width: 30, height: 30)
                 } else { Image(systemName: entry.symbol).font(.system(size: 30, weight: .light)).foregroundStyle(.secondary) }
-            }.frame(maxWidth: .infinity).frame(height: 78).background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
+            }.frame(maxWidth: .infinity).frame(height: 78)
+                .background(DockDesign.fill, in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+                .accessibilityHidden(true)
             itemCaption(entry)
             Text(entry.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2).frame(height: 30, alignment: .topLeading)
-        }.padding(10).background(isSelected(entry.id) ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 8)).id(entry.id)
+        }.modifier(LibraryCardStyle(selected: isSelected(entry.id))).id(entry.id)
     }
     private func itemCaption(_ entry: Entry) -> some View {
         HStack(spacing: 6) {
@@ -308,6 +309,22 @@ struct AddLibrary: View {
     private func moveSelection(_ offset: Int) { keyboardNavigation = true; selected = min(max(0, navigationEntries.count - 1), max(0, selected + offset)) }
     private func performSelected() { if navigationEntries.indices.contains(selected) { perform(navigationEntries[selected]) } }
     private func escape() { if !query.isEmpty { query = "" } else { close() } }
+}
+
+/// Card around a gallery entry; the keyboard selection gets an accent outline.
+private struct LibraryCardStyle: ViewModifier {
+    var selected: Bool
+    @State private var hovered = false
+    @DockAccessibilityStyle() private var accessibility
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
+        content.padding(12)
+            .background(DockDesign.card, in: shape)
+            .background(selected ? DockDesign.accent.opacity(0.14) : .clear, in: shape)
+            .overlay(shape.strokeBorder(selected ? DockDesign.accent : hovered ? Color.primary.opacity(0.18) : DockDesign.Outline.color(accessibility.contrast),
+                                        lineWidth: selected ? 1.5 : DockDesign.Outline.controlWidth(accessibility.contrast)))
+            .onHover { hovered = $0 }
+    }
 }
 
 private struct InstalledApplicationIcon: View {

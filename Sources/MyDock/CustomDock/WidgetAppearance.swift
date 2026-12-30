@@ -2,15 +2,18 @@ import AppKit
 import SwiftUI
 
 enum WidgetDesign {
-    static let surface = Color(nsColor: .windowBackgroundColor)
-    static let inset = Color.primary.opacity(0.035)
+    static let surface = DockDesign.page
+    static let inset = Color.primary.opacity(0.045)
 }
 
 struct WidgetEmblem: View {
     var kind: String
     var style: WidgetIconStyle = .tinted
     var size: CGFloat = 28
-    var body: some View { WidgetIcon(kind: kind, size: size, appearance: .init(legacy: style)) }
+    var body: some View {
+        DockSymbolTile(symbol: WidgetRegistry.all.first { $0.name == kind }?.symbol ?? "square.grid.2x2",
+                       color: WidgetPalette.accent(kind), size: size)
+    }
 }
 
 /// Compatibility for icon-only actions. Data widgets never use this to switch layout.
@@ -69,7 +72,9 @@ struct WidgetAppearanceControls: View {
                             Spacer(minLength: 0)
                             Image(systemName: layout == option.layout ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(layout == option.layout ? DockDesign.accent : .secondary).font(.system(size: 15))
-                        }.padding(.vertical, 4).contentShape(Rectangle())
+                        }.padding(.vertical, 6).padding(.horizontal, 8).contentShape(Rectangle())
+                            .background(layout == option.layout ? DockDesign.accent.opacity(0.10) : .clear,
+                                        in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
                     }.buttonStyle(.plain).accessibilityLabel("\(option.title) layout")
                         .accessibilityValue("\(Int(option.width)) points wide")
                         .accessibilityAddTraits(layout == option.layout ? .isSelected : [])
@@ -124,7 +129,6 @@ struct WidgetSection<Content: View>: View {
             Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             content
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(WidgetDesign.inset, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(DockDesign.hairline, lineWidth: 0.5))
+            .modifier(AppSurface())
     }
 }
