@@ -18,7 +18,8 @@ final class DockSurfaceHostingView<Content: View>: NSHostingView<Content> {
     private func updateSurfaceMask() {
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
-        layer?.cornerRadius = surfaceCornerRadius
+        // CALayer does not clamp an oversized radius the way SwiftUI shapes do.
+        layer?.cornerRadius = min(surfaceCornerRadius, max(0, min(bounds.width, bounds.height) / 2))
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
         layer?.shadowOpacity = 0
@@ -260,30 +261,33 @@ final class CustomDockWindowController {
     private func place(_ panel: NSPanel, on screen: NSScreen, profile: DockProfile, settings: AppSettings, animate: Bool = false) -> NSRect {
         let visible = dockPlacementFrame(on: screen)
         let scale = CGFloat(min(max(settings.customDockSize, 0.65), 1.5))
-        let tileLength = (54 + (settings.magnificationEnabled ? 22 : 0)) * scale
+        let tileLength = (54 + DockSurfaceMetrics.magnificationHeadroom(settings: settings)) * scale
+        let surfaceInset = 2 * CGFloat(settings.customDockStyle.padding) * scale
         let model = DockRenderModel(profile: profile, settings: settings, runningApplications: RuntimeDockApplications.items(),
                                     windows: WindowAccessibilityMonitor.shared.windows,
                                     runningMediaSources: NowPlayingMonitor.shared.runningSources,
                                     pinnedApplicationURLs: RuntimeDockApplications.pinnedURLs(in: profile))
-        let itemLength = model.contentLength(settings: settings, scale: scale) + (settings.magnificationEnabled ? 32 : 22) * scale
+        let itemLength = model.contentLength(settings: settings, scale: scale) + 2 * DockSurfaceMetrics.padding(settings: settings, scale: scale)
         let maxLength = settings.customDockPosition == .bottom ? visible.width - 40 : visible.height - 60
         let length = min(max(itemLength, 100), max(maxLength, 100))
         let frame: NSRect
         switch settings.customDockPosition {
         case .bottom:
             let width = length
-            let height = tileLength + 22 * scale
+            let height = tileLength + surfaceInset
             frame = NSRect(x: visible.midX - width / 2, y: visible.minY + 10, width: width, height: height)
         case .left:
-            let width = tileLength + 22 * scale
+            let width = tileLength + surfaceInset
             let height = length
             frame = NSRect(x: visible.minX + 10, y: visible.midY - height / 2, width: width, height: height)
         case .right:
-            let width = tileLength + 22 * scale
+            let width = tileLength + surfaceInset
             let height = length
             frame = NSRect(x: visible.maxX - width - 10, y: visible.midY - height / 2, width: width, height: height)
         }
         panel.setFrame(frame, display: true, animate: animate && presentationVisible && settings.dockAnimationsEnabled && !AccessibilityDisplayState.shared.reduceMotion)
+        panel.hasShadow = settings.customDockStyle.shadow
+        if panel.hasShadow { panel.invalidateShadow() }
         return frame
     }
 
@@ -301,7 +305,9 @@ final class CustomDockWindowController {
         }
 
         let content = RevealHandleView(position: currentPosition,
-                                       color: color(for: currentColor),
+                                       color: store.activeCustomProfile
+                                           .flatMap { Color(dockHex: store.effectiveSettings(for: $0).customDockStyle.tintHex) }
+                                           ?? color(for: currentColor),
                                        isVisible: shouldShowHandle)
         if let revealPanel {
             revealPanel.contentView = NSHostingView(rootView: content)
@@ -544,13 +550,15 @@ final class CustomDockWindowController {
                 let animation = CABasicAnimation(keyPath: "transform.scale")
                 animation.fromValue = visible && !wasVisible ? 0.94 : start
                 animation.toValue = target
-                animation.duration = DockPanelMotion.duration(visible: visible, enabled: true, reduceMotion: false)
+                animation.duration = DockPanelMotion.duration(visible: visible, enabled: true, reduceMotion: false,
+                                                              speed: settings.dockAnimationSpeed)
                 animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 layer.add(animation, forKey: "dockPresentationScale")
             }
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = DockPanelMotion.duration(visible: visible, enabled: settings.dockAnimationsEnabled, reduceMotion: AccessibilityDisplayState.shared.reduceMotion)
+            context.duration = DockPanelMotion.duration(visible: visible, enabled: settings.dockAnimationsEnabled, reduceMotion: AccessibilityDisplayState.shared.reduceMotion,
+                                                          speed: settings.dockAnimationSpeed)
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = visible ? 1 : 0
             if !reduceMotion { panel.animator().setFrame(visible ? expandedFrame : hiddenFrame, display: true) }

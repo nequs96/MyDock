@@ -2,11 +2,17 @@ import AppKit
 import SwiftUI
 
 enum DockSurfaceMetrics {
+    /// Extra room a magnified tile needs toward the desktop, in unscaled points.
+    static func magnificationHeadroom(settings: AppSettings) -> CGFloat {
+        settings.magnificationEnabled ? max(22, (54 * CGFloat(settings.customDockStyle.magnificationAmount)).rounded(.up)) : 0
+    }
+    /// Inset between the surface and its tiles. Magnification adds room for the end tiles.
     static func padding(settings: AppSettings, scale: CGFloat) -> CGFloat {
-        (settings.magnificationEnabled ? 16 : 11) * scale
+        let magnified = settings.magnificationEnabled ? 5 + (magnificationHeadroom(settings: settings) - 22) / 2 : 0
+        return (CGFloat(settings.customDockStyle.padding) + magnified) * scale
     }
     static func crossLength(settings: AppSettings, scale: CGFloat) -> CGFloat {
-        (settings.magnificationEnabled ? 98 : 76) * scale
+        (54 + magnificationHeadroom(settings: settings) + 2 * CGFloat(settings.customDockStyle.padding)) * scale
     }
     static func placementArea(frame: NSRect, visibleFrame: NSRect, mode: SetupMode) -> NSRect {
         guard mode == .customMain else { return visibleFrame }
@@ -33,7 +39,7 @@ enum DockSurfaceMetrics {
         if settings.showTrash && !items.contains(where: { $0.widgetKind == "Trash" }) {
             lengths.append(itemLength(.widget("Trash"), settings: settings, scale: scale))
         }
-        return length(lengths, spacing: CGFloat(settings.customDockItemSpacing), scale: scale) + 22 * scale
+        return length(lengths, spacing: CGFloat(settings.customDockItemSpacing), scale: scale) + 2 * CGFloat(settings.customDockStyle.padding) * scale
     }
 }
 
@@ -66,6 +72,8 @@ struct DockPresentationSettings: Equatable {
     var showAppBadges: Bool
     var clickFocusedAppToMinimize: Bool
     var magnificationEnabled: Bool
+    var style: DockStyleOptions
+    var animationSpeed: Double
 
     init(_ s: AppSettings) {
         setupMode = s.setupMode; position = s.customDockPosition; size = s.customDockSize
@@ -79,6 +87,7 @@ struct DockPresentationSettings: Equatable {
         showRunningApps = s.showRunningApps; showMinimizedWindows = s.showMinimizedWindows
         showWindowPreviews = s.showWindowPreviews; showTrash = s.showTrash; showAppBadges = s.showAppBadges
         clickFocusedAppToMinimize = s.clickFocusedAppToMinimize; magnificationEnabled = s.magnificationEnabled
+        style = s.customDockStyle; animationSpeed = s.dockAnimationSpeed
     }
 }
 

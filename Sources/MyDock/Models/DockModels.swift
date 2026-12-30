@@ -1094,7 +1094,7 @@ enum MyDockSettingsPage: String, Codable, CaseIterable, Identifiable {
     var searchTerms: String {
         switch self {
         case .dock: "dock setup profiles mode display position focus native switching auto save freeze"
-        case .appearance: "appearance material glass dark frosted cards labels widget width density size spacing radius tint"
+        case .appearance: "appearance material glass dark frosted cards labels widget width density size spacing radius tint color opacity border shadow padding indicator presets"
         case .behavior: "behavior auto hide reveal desktop running apps minimized windows previews trash badges magnification accessibility"
         case .general: "general backup restore diagnostics export saved docks"
         case .permissions: "permissions privacy calendar reminders location automation notification screen recording accessibility"
@@ -1114,6 +1114,8 @@ struct AppSettings: Codable, Equatable {
     var customDockCornerRadius: Double = 24
     var customDockTintStrength: Double = 0.08
     var customDockGlassOpacity: Double = 0
+    var customDockStyle = DockStyleOptions()
+    var dockAnimationSpeed: Double = 1
     var dockAnimationsEnabled = true
     var dockAnimationStyle: DockAnimationStyle = .slide
     var customDockWidgetStyle: CustomDockWidgetStyle = .cards
@@ -1140,7 +1142,7 @@ struct AppSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case customDockTheme
-        case customDockGlassOpacity, dockAnimationsEnabled, dockAnimationStyle
+        case customDockGlassOpacity, dockAnimationsEnabled, dockAnimationStyle, customDockStyle, dockAnimationSpeed
         case setupMode, activeNativeProfileID, activeCustomProfileID, customDockPosition, customDockSize
         case customDockItemSpacing, customDockCornerRadius, customDockTintStrength, customDockWidgetStyle, showWidgetLabels
         case customDockDisplayID, automaticallyHideCustomDock, showRevealHandle, hideCustomDockWhenSystemDockAppears, customDockDesktopMode, customDockMaterial, smoothNativeDockSwitches, showRunningApps
@@ -1154,6 +1156,8 @@ struct AppSettings: Codable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         customDockTheme = try values.decodeIfPresent(CustomDockTheme.self, forKey: .customDockTheme) ?? .system
         customDockGlassOpacity = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .customDockGlassOpacity), default: 0, range: 0...1)
+        customDockStyle = try values.decodeIfPresent(DockStyleOptions.self, forKey: .customDockStyle) ?? DockStyleOptions()
+        dockAnimationSpeed = Self.bounded(try values.decodeIfPresent(Double.self, forKey: .dockAnimationSpeed), default: 1, range: DockAppearanceBounds.animationSpeed)
         dockAnimationsEnabled = try values.decodeIfPresent(Bool.self, forKey: .dockAnimationsEnabled) ?? true
         dockAnimationStyle = (try? values.decodeIfPresent(DockAnimationStyle.self, forKey: .dockAnimationStyle)) ?? .slide
         setupMode = try values.decodeIfPresent(SetupMode.self, forKey: .setupMode) ?? .both
