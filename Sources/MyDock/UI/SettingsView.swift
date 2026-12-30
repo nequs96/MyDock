@@ -99,25 +99,26 @@ struct SettingsView: View {
                 Divider()
             }
             if !sidebarVisible {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     // The window header already names the page; only the embedded workspace needs a heading here.
-                    if embeddedInWorkspace { Text("Settings").font(.system(size: 16, weight: .semibold)) }
-                    // Keep every section visible, wrapping on narrow windows.
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 118, maximum: 180), spacing: 3, alignment: .leading)], alignment: .leading, spacing: 3) {
-                            ForEach(MyDockSettingsPage.allCases) { page in
-                                Button { selectedPage = page } label: {
-                                    Label(page.title, systemImage: page.symbol)
-                                        .font(.system(size: 11.5, weight: selectedPage == page ? .semibold : .medium))
-                                        .foregroundStyle(selectedPage == page ? Color.primary : Color.secondary)
-                                        .lineLimit(1)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 9).padding(.vertical, 5)
-                                        .background(selectedPage == page ? DockDesign.control : .clear, in: RoundedRectangle(cornerRadius: 8))
-                                }.buttonStyle(.plain)
-                                    .accessibilityAddTraits(selectedPage == page ? .isSelected : [])
-                            }
+                    if embeddedInWorkspace {
+                        HStack(spacing: 12) {
+                            Text("Settings").font(DockDesign.headerTitle).accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 8)
+                            DockSearchField(placeholder: "Search Settings", text: $settingsSearch)
+                                .frame(maxWidth: 240)
+                        }
                     }
-                }.padding(.horizontal, 24).padding(.vertical, 8)
+                    // Keep every section visible, wrapping on narrow windows.
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 68, maximum: 110), spacing: 2, alignment: .top)], alignment: .leading, spacing: 2) {
+                        ForEach(MyDockSettingsPage.allCases) { page in
+                            SettingsTabButton(page: page, selected: selectedPage == page) {
+                                selectedPage = page
+                                settingsSearch = ""
+                            }
+                        }
+                    }
+                }.padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 8)
                 Divider()
             }
             HStack(spacing: 0) {
@@ -627,7 +628,7 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     ForEach(permissionRows) { row in
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: row.symbol).font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 24, height: 24)
+                            DockSymbolTile(symbol: row.symbol, color: row.granted ? .green : .gray, size: 26)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(row.name).font(.system(size: 13, weight: .medium))
                                 Text(row.explanation).font(DockDesign.caption).foregroundStyle(.secondary)
@@ -635,9 +636,7 @@ struct SettingsView: View {
                             }
                             Spacer(minLength: 8)
                             HStack(spacing: 12) {
-                                Label(row.summary, systemImage: row.granted ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 11)).foregroundStyle(row.granted ? Color.green : Color.secondary)
-                                    .lineLimit(1)
+                                DockStatusChip(text: row.summary, color: row.granted ? .green : .gray)
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                                 if let settingsURL = row.settingsURL, let url = URL(string: settingsURL) {
                                     Link("Open Settings", destination: url).buttonStyle(DockButtonStyle())
@@ -774,10 +773,10 @@ struct SettingsView: View {
 
     private func integrationSummary(_ title: String, symbol: String, connected: Bool) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 24)
+            DockSymbolTile(symbol: symbol, color: .indigo, size: 26)
             Text(title).font(.system(size: 13, weight: .medium))
             Spacer()
-            Text(connected ? "Connected" : "Not connected").font(DockDesign.caption).foregroundStyle(.secondary)
+            DockStatusChip(text: connected ? "Connected" : "Not connected", color: connected ? .green : .gray)
         }.frame(minHeight: 32)
     }
 
@@ -1210,6 +1209,31 @@ private enum DockDensityPreset: String, CaseIterable, Identifiable {
         case .balanced: 8
         case .comfortable: 10
         }
+    }
+}
+
+/// Toolbar-style page tab used when Settings shares the workspace with the Dock list.
+private struct SettingsTabButton: View {
+    var page: MyDockSettingsPage
+    var selected: Bool
+    var action: () -> Void
+    @State private var hovered = false
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                DockSymbolTile(symbol: page.symbol, color: page.designColor, size: 26)
+                Text(page.title).font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 6).padding(.horizontal, 2)
+            .background(selected ? DockDesign.selection : (hovered ? DockDesign.hover : .clear),
+                        in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

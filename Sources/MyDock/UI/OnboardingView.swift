@@ -26,8 +26,10 @@ struct OnboardingView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Label("MyDock", systemImage: "dock.rectangle").font(.system(size: 21, weight: .semibold))
-                    .padding(.top, 32).padding(.bottom, 8)
+                HStack(spacing: 10) {
+                    DockSymbolTile(symbol: "dock.rectangle", color: DockDesign.accent, size: 32)
+                    Text("MyDock").font(.system(size: 20, weight: .bold))
+                }.padding(.top, 32).padding(.bottom, 10)
                 Text("Make room for what matters.").font(DockDesign.caption).foregroundStyle(.secondary)
                     .padding(.bottom, 32)
                 ForEach(Array(["Welcome", "Your profile", "Placement", "Review"].enumerated()), id: \.offset) { index, title in
@@ -36,7 +38,9 @@ struct OnboardingView: View {
                             .foregroundStyle(index == step ? DockDesign.accent : Color.secondary).frame(width: 20)
                         Text(title).font(DockDesign.body)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                        .background(index == step ? DockDesign.selection : .clear, in: RoundedRectangle(cornerRadius: DockDesign.Radius.row))
+                        .background(index == step ? DockDesign.selection : .clear, in: RoundedRectangle(cornerRadius: DockDesign.Radius.row, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(index == step ? .isSelected : [])
                         .foregroundStyle(index <= step ? Color.primary : Color.secondary)
                         .padding(.bottom, 4)
                 }
@@ -107,9 +111,9 @@ struct OnboardingView: View {
                         Spacer()
                     }
                     .padding(12).frame(minHeight: 88).contentShape(Rectangle())
-                    .background(setupMode == mode ? DockDesign.selection : DockDesign.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(DockDesign.hairline, lineWidth: 0.5))
+                    .background(setupMode == mode ? DockDesign.accent.opacity(0.10) : DockDesign.card, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
+                        .strokeBorder(setupMode == mode ? DockDesign.accent : DockDesign.hairline, lineWidth: setupMode == mode ? 1.5 : 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(setupMode == mode ? .isSelected : [])
@@ -144,9 +148,12 @@ struct OnboardingView: View {
                                         Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(selected ? DockDesign.accent : Color.secondary)
                                     }
                                 }.padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(selected ? DockDesign.selection : DockDesign.card, in: RoundedRectangle(cornerRadius: DockDesign.Radius.row))
+                                    .background(selected ? DockDesign.accent.opacity(0.10) : DockDesign.card, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: DockDesign.Radius.group, style: .continuous)
+                                        .strokeBorder(selected ? DockDesign.accent : DockDesign.hairline, lineWidth: selected ? 1.5 : 1))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                 } else {
@@ -177,6 +184,10 @@ struct OnboardingView: View {
                     Picker("Display", selection: $displayID) {
                         Text("Main display").tag(Optional<UInt32>.none)
                         ForEach(displayOptions) { option in Text(option.title).tag(Optional(option.id)) }
+                        // Keep the picker from going blank when the saved display is disconnected.
+                        if let selectedID = displayID, !displayOptions.contains(where: { $0.id == selectedID }) {
+                            Text("Unavailable display (using main)").tag(Optional(selectedID))
+                        }
                     }
                 }
                 placementPreview
@@ -209,7 +220,7 @@ struct OnboardingView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-
+        .modifier(AppSurface())
     }
 
     @ViewBuilder private var previewIcons: some View {
@@ -255,7 +266,7 @@ struct OnboardingView: View {
 
     private var previewSummary: String {
         let screen = displayOptions.first(where: { $0.id == displayID })?.title ?? "Main display"
-        let profileSummary = store.customProfiles.isEmpty ? "\(starterWidgets.count) starter widget(s)" : "existing profile"
+        let profileSummary = store.customProfiles.isEmpty ? "\(starterWidgets.count) starter \(starterWidgets.count == 1 ? "widget" : "widgets")" : "existing profile"
         return "\(dockPosition.title) · \(screen) · \(profileSummary)"
     }
 

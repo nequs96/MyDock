@@ -134,6 +134,9 @@ final class MyDockVisualPreviewUITests: XCTestCase {
     private func librarySearch(in app: XCUIApplication) -> XCUIElement {
         let search = app.searchFields.firstMatch
         if search.waitForExistence(timeout: 2) { return search }
+        // Settings keeps its own search field behind the sheet, so prefer the library's.
+        let sheetField = app.sheets.textFields.firstMatch
+        if sheetField.exists { return sheetField }
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         return field

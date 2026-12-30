@@ -13,7 +13,7 @@ struct DockAppearanceInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Dock").font(DockDesign.sectionTitle)
+                Text("Dock appearance").font(DockDesign.sectionTitle)
                 Spacer()
                 Button(action: close) { Image(systemName: "xmark").frame(width: DockDesign.controlHeight, height: DockDesign.controlHeight).contentShape(Rectangle()) }.buttonStyle(.plain).help("Close inspector").accessibilityLabel("Close inspector")
             }
@@ -56,7 +56,7 @@ struct DockAppearanceInspector: View {
                     .font(DockDesign.caption).foregroundStyle(.secondary)
             }
         }.font(DockDesign.body).padding(16)
-            .background(DockDesign.card, in: RoundedRectangle(cornerRadius: DockDesign.Radius.group))
+            .modifier(AppSurface())
     }
 }
 
